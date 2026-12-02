@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/diplodoc-platform/screencaster/compare/v0.2.2...v0.2.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* resolve TypeScript in workspace watch mode ([4588942](https://github.com/diplodoc-platform/screencaster/commit/4588942fd18c165e844299e8770e20aaf71b374c))
+
 ## [0.2.2](https://github.com/diplodoc-platform/screencaster/compare/v0.2.1...v0.2.2) (2026-12-02)
 
 
