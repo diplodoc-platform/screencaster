@@ -6,6 +6,8 @@ import {z} from 'zod';
 
 import {PRIVATE_FILE_MODE} from '../shared/config.js';
 
+import {MAX_AUTH_USER_AGENT_CHARS} from './config.js';
+import {AUTH_USER_AGENT_PATTERN} from './patterns.js';
 import {canonicalNavigationUrl, exactOrigin} from './network-guard-options.js';
 import {
     HOST_AUTH_FAILED,
@@ -20,6 +22,12 @@ const hostAuthResultSchema = z.discriminatedUnion('status', [
             status: z.literal('ready'),
             origin: z.string(),
             storageStatePath: z.string(),
+            userAgent: z
+                .string()
+                .min(1)
+                .max(MAX_AUTH_USER_AGENT_CHARS)
+                .regex(AUTH_USER_AGENT_PATTERN)
+                .optional(),
             expiresAt: z.number().finite().optional(),
         })
         .strict(),
@@ -98,6 +106,7 @@ export async function authenticateWithHost(options: {
         status: 'ready',
         origin,
         storageStatePath: result.storageStatePath,
+        ...(result.userAgent === undefined ? {} : {userAgent: result.userAgent}),
         ...(result.expiresAt === undefined ? {} : {expiresAt: result.expiresAt}),
     };
 }

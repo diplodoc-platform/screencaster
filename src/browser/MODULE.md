@@ -6,6 +6,10 @@ process and the browser-context lifecycle. `capture/` handles PNG output;
 bridges the browser clock to the media journal. `scripts/` contains typed programs
 for the driver VM and the DOM realm.
 
+Take the initial recording clock on the owned blank page before opening the
+application: startup DOM reconciliation can remove an injected marker. Encoded
+marker frames and journal timing must still pass the media synchronization checks.
+
 `runtime-state.ts`, `dialog-state.ts` and `dispatch-state.ts` own explicit lifecycle,
 page/dialog ownership and dispatch receipts. Keep state changes in these
 collaborators. Cancellation must join startup and leave no process able to spawn

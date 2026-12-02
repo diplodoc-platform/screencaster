@@ -1,4 +1,5 @@
 export const ARIA_REF_ARGUMENT_PATTERN = /^[a-zA-Z0-9_-]{1,200}$/;
+export const AUTH_USER_AGENT_PATTERN = /^[\x20-\x7e]+$/;
 export const MCP_RESULT_LINE_PATTERN = /^### Result\r?\n([^\r\n]+)(?:\r?\n|$)/m;
 export const REF_ATTRIBUTE_PATTERN = /(?:^| )\[ref=([a-zA-Z0-9_-]{1,200})\](?: |$)/;
 export const BACKGROUND_CONTAINER_ROLE_PATTERN = /^(generic|group|region|application)$/;

@@ -53,12 +53,13 @@ it('accepts only a private regular origin-bound unexpired state file without rea
             status: 'ready',
             origin: 'https://docs.test.example',
             storageStatePath: state,
+            userAgent: 'Session fixture/1.0',
         }));
         const authentication = {allowedOrigins: ['https://docs.test.example'], authenticate};
         const read = vi.spyOn(fs, 'readFile');
         await expect(
             authenticateWithHost({targetUrl, policy, authentication}),
-        ).resolves.toMatchObject({status: 'ready'});
+        ).resolves.toMatchObject({status: 'ready', userAgent: 'Session fixture/1.0'});
         expect(read).not.toHaveBeenCalled();
         read.mockRestore();
         authenticate.mockResolvedValueOnce({
@@ -110,6 +111,15 @@ it('rejects malformed adapter results and masks host failures', async () => {
         'Host authentication failed',
     );
     authentication.authenticate.mockResolvedValueOnce(null as never);
+    await expect(authenticateWithHost({targetUrl, policy, authentication})).rejects.toThrow(
+        'origin-bound',
+    );
+    authentication.authenticate.mockResolvedValueOnce({
+        status: 'ready',
+        origin: 'https://docs.test.example',
+        storageStatePath: '/not-read.json',
+        userAgent: 'Browser\r\nAuthorization: synthetic-secret',
+    } as never);
     await expect(authenticateWithHost({targetUrl, policy, authentication})).rejects.toThrow(
         'origin-bound',
     );

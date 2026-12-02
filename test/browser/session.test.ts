@@ -34,6 +34,29 @@ beforeAll(async () => {
             return;
         }
         response.setHeader('Content-Type', 'text/html');
+        if (request.url === '/reconciled-root') {
+            response.end(`<!doctype html><title>Hydration fixture</title>
+                <h1>Hydration fixture</h1>
+                <script>
+                    const observer = new MutationObserver(() => {
+                        for (const child of document.documentElement.children) {
+                            if (child !== document.head && child !== document.body) {
+                                child.remove();
+                            }
+                        }
+                    });
+                    observer.observe(document.documentElement, {childList: true});
+                </script>
+                <button onclick="observer.disconnect(); this.textContent='Done'">Continue</button>`);
+            return;
+        }
+        if (request.url === '/bound-session') {
+            const authenticated =
+                request.headers['user-agent'] === 'Session fixture/1.0' &&
+                request.headers.cookie?.includes('session=synthetic-session');
+            response.end(`<h1>${authenticated ? 'Authenticated fixture' : 'Session refused'}</h1>`);
+            return;
+        }
         if (request.url === '/dialogs') {
             response.end(
                 '<!doctype html><title>Dialog fixture</title><h1>Local fixture</h1>' +
@@ -58,6 +81,58 @@ beforeAll(async () => {
 afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await fs.rm(directory, {recursive: true, force: true});
+});
+
+it('preserves the host User-Agent for sessions bound to browser identity', async () => {
+    const state = path.join(directory, 'bound-session.json');
+    await fs.writeFile(
+        state,
+        JSON.stringify({
+            cookies: [
+                {
+                    name: 'session',
+                    value: 'synthetic-session',
+                    domain: '127.0.0.1',
+                    path: '/',
+                    expires: -1,
+                    httpOnly: true,
+                    secure: false,
+                    sameSite: 'Lax',
+                },
+            ],
+            origins: [],
+        }),
+        {mode: 0o600},
+    );
+    const target = `${url}/bound-session`;
+    const ordinary = await CaptureRun.create({
+        url: target,
+        storageStatePath: state,
+        directory: path.join(directory, 'bound-session-default'),
+    });
+    try {
+        expect(await ordinary.snapshot()).toContain('Session refused');
+    } finally {
+        await ordinary.browser.close();
+    }
+    const authenticated = await CaptureRun.create({
+        url: target,
+        directory: path.join(directory, 'bound-session-authenticated'),
+        authentication: {
+            allowedOrigins: [url],
+            authenticate: async () => ({
+                status: 'ready',
+                origin: url,
+                storageStatePath: state,
+                userAgent: 'Session fixture/1.0',
+            }),
+        },
+    });
+    try {
+        expect(await authenticated.snapshot()).toContain('Authenticated fixture');
+    } finally {
+        await authenticated.browser.close();
+    }
 });
 
 it('restricts pending native dialogs and verifies the page after an explicit answer', async () => {
@@ -227,6 +302,27 @@ it('preserves device pixels for viewport, page and highlighted element captures'
         expect(highlighted.sha256).not.toBe(plain.sha256);
         await expect(run.screenshot({area: 'element'})).rejects.toThrow('reference');
         await run.finish();
+    } finally {
+        await run.browser.close();
+    }
+});
+
+it('keeps the initial recording clock outside application root reconciliation', async () => {
+    const run = await CaptureRun.create({
+        url: `${url}/reconciled-root`,
+        directory: path.join(directory, 'reconciled-root'),
+        video: true,
+    });
+    try {
+        const ref = (await run.snapshot()).match(/button "Continue" \[ref=([^\]]+)\]/)?.[1];
+        expect(ref).toBeTruthy();
+        await run.action('browser_click', {element: 'Continue', ref});
+        expect(await run.snapshot()).toContain('Done');
+        expect((await run.finish()).status).toBe('completed');
+        const timeline = await run.exportVideo({name: 'montage'});
+        expect(timeline.retainedFramesVerified).toBe(true);
+        expect(timeline.protection?.markers).toHaveLength(2);
+        expect(timeline.outputFrames).toBeGreaterThan(0);
     } finally {
         await run.browser.close();
     }

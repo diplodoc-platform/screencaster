@@ -90,10 +90,14 @@ inside the host process; those values never enter MCP arguments or this library.
 
 Return either:
 
-- `{status: 'ready', origin, storageStatePath, expiresAt?}`: an absolute path to a
+- `{status: 'ready', origin, storageStatePath, userAgent?, expiresAt?}`: an absolute path to a
   nonempty, regular, non-symlink private file (0600 on POSIX), bound by the host to
   the exact origin. The core checks metadata and expiry without reading state
   contents into model-facing results.
+  If the service binds its session to a User-Agent, return the same `userAgent`
+  used during authentication. The core applies it before the first navigation;
+  this host-owned value is not a model argument or a run artifact. Omitting it
+  retains the browser's default User-Agent.
 - `{status: 'challenge', origin, challenge}` with `captcha`, `mfa`, `webauthn` or
   `device`: stop before starting capture. The host explicitly hands over its own
   headed login window; once the user completes the challenge, the host can invoke

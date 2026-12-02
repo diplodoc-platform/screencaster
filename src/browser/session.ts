@@ -131,6 +131,7 @@ export class BrowserSession extends BrowserRuntime {
         let startupAttempted = false;
         try {
             let storageStatePath = this.options.storageStatePath;
+            let userAgent: string | undefined;
             if (this.options.authentication) {
                 if (storageStatePath) {
                     throw new Error(AMBIGUOUS_HOST_AUTH_STATE);
@@ -145,12 +146,14 @@ export class BrowserSession extends BrowserRuntime {
                     throw new HostAuthenticationChallengeError(result);
                 }
                 storageStatePath = result.storageStatePath;
+                userAgent = result.userAgent;
             }
             signal?.throwIfAborted();
             startupAttempted = true;
             await super.start({
                 ...this.options,
                 storageStatePath,
+                ...(userAgent === undefined ? {} : {userAgent}),
                 targetUrl: this.options.url,
                 locale: this.options.locale,
             });

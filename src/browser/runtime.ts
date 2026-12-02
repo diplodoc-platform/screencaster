@@ -892,6 +892,8 @@ export class BrowserRuntime {
                 throw new Error(READ_ONLY_REQUEST_GUARD_WAS_NOT_INSTALLED);
             }
         }
+        await this.captureMediaClock();
+        this.lifecycle.assertStarting();
         const available = (await this.client.listTools()) as {
             tools: Array<{
                 name: string;

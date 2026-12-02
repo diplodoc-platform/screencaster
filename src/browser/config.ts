@@ -5,6 +5,7 @@ export const MCP_RPC_GRACE_MS = 30000;
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const NATIVE_DIALOG_RECOVERY_TIMEOUT_MS = 5000;
 export const DEFAULT_TIMEOUT = 10_000;
+export const MAX_AUTH_USER_AGENT_CHARS = 4096;
 export const MAX_OBSERVATION_DIAGNOSTICS = 128;
 export const READ_TOOLS = new Set([
     'browser_snapshot',
