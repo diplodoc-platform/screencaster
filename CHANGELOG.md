@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/diplodoc-platform/screencaster/compare/v0.2.1...v0.2.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **browser:** preserve authenticated sessions and recording clock ([#19](https://github.com/diplodoc-platform/screencaster/issues/19)) ([2eea42e](https://github.com/diplodoc-platform/screencaster/commit/2eea42ed0fb9ac3f1004e61f616584eed714558c))
+
 ## [0.2.1](https://github.com/diplodoc-platform/screencaster/compare/v0.2.0...v0.2.1) (2026-11-17)
 
 
