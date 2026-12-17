@@ -7,6 +7,9 @@ import path from 'node:path';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 
 import {prepareLocalAgent} from '../../../src/agent/local-agent.js';
+import {AgentError} from '../../../src/agent/local/process.js';
+import {AUTH_REQUIRED, INCOMPATIBLE_AGENT} from '../../../src/agent/local/messages.js';
+import {BROWSER_INSTALL_REQUIRED} from '../../../src/browser/messages.js';
 import {CaptureRun} from '../../../src/application/capture-run.js';
 import {
     INVALID_SELECTION,
@@ -169,6 +172,26 @@ it.each([false, true])(
         await expect(stat(cwd)).rejects.toMatchObject({code: 'ENOENT'});
     },
 );
+
+it('reports the Playwright MCP prerequisite before invoking an agent', async () => {
+    vi.mocked(assertDriverBrowserInstalled).mockImplementationOnce(() => {
+        throw new Error(BROWSER_INSTALL_REQUIRED);
+    });
+    await failure(config(), {
+        phase: 'capabilities',
+        status: 'failed',
+        error: BROWSER_INSTALL_REQUIRED,
+    });
+    expect(prepareLocalAgent).not.toHaveBeenCalled();
+});
+
+it.each([
+    {error: AUTH_REQUIRED, status: 'needsInput' as const},
+    {error: INCOMPATIBLE_AGENT, status: 'failed' as const},
+])('distinguishes login from an unsupported local CLI ($status)', async ({error, status}) => {
+    vi.mocked(prepareLocalAgent).mockRejectedValueOnce(new AgentError(error));
+    await failure(config(), {phase: 'capabilities', status, error});
+});
 
 it('reports failed disposal without exposing the adapter exception', async () => {
     await writeFile(

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -136,6 +137,10 @@ try {
         syntheticFixtureApplied: true,
     });
     const cli = path.join(directory, 'node_modules/@diplodoc/screencaster/build/cli.js');
+    const driver = createRequire(cli).resolve('@playwright/mcp/package.json');
+    assert((await fs.stat(path.join(path.dirname(driver), 'cli.js'))).isFile());
+    const playwright = createRequire(driver).resolve('playwright/package.json');
+    assert((await fs.stat(path.join(path.dirname(playwright), 'cli.js'))).isFile());
     assert.match(exec(process.execPath, [cli, '--help']), /Usage: screencaster/);
     const batch = path.join(directory, 'batch.json');
     await fs.writeFile(
@@ -155,7 +160,23 @@ try {
     assert.equal(report.phase, 'environment');
     assert.equal(report.status, 'invalid');
     assert.equal(report.verified, false);
-    await testV2(cli);
+    // Resolve the installed package from a nested workspace with hoisted dependencies.
+    const workspace = path.join(directory, 'packages', 'docs');
+    await fs.mkdir(workspace, {recursive: true});
+    await fs.writeFile(
+        path.join(workspace, 'package.json'),
+        JSON.stringify({private: true, type: 'module'}),
+    );
+    const resolved = exec(
+        process.execPath,
+        ['--input-type=module', '-e', 'console.log(import.meta.resolve("@diplodoc/screencaster"))'],
+        workspace,
+    ).trim();
+    assert.equal(
+        fileURLToPath(resolved),
+        await fs.realpath(path.join(path.dirname(cli), 'index.js')),
+    );
+    await testV2(cli, workspace);
     assert(files.has('run.config.example.json'));
     assert(!files.has('run.config.json'), 'Private launch config must not enter the package');
     const speechkitAdapter = await import(

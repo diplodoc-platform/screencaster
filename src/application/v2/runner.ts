@@ -10,7 +10,8 @@ import path from 'node:path';
 import {loadHarness} from '../../agent/harness.js';
 import {prepareLocalAgent} from '../../agent/local-agent.js';
 import {AgentError} from '../../agent/local/process.js';
-import {AUTH_REQUIRED} from '../../agent/local/messages.js';
+import {AUTH_REQUIRED, INCOMPATIBLE_AGENT} from '../../agent/local/messages.js';
+import {BROWSER_INSTALL_REQUIRED} from '../../browser/messages.js';
 import {loadTask} from '../../instruction/task.js';
 import {assertDriverBrowserInstalled} from '../../browser/browser-installation.js';
 import {prepareBrowserEnvironment} from '../../browser/preferences.js';
@@ -112,6 +113,12 @@ function classifyFailure(error: unknown, result: RunResult, signal: AbortSignal,
     } else if (error instanceof AgentError && error.message === AUTH_REQUIRED) {
         result.status = 'needsInput';
         result.error = AUTH_REQUIRED;
+    } else if (
+        result.phase === 'capabilities' &&
+        error instanceof Error &&
+        (error.message === BROWSER_INSTALL_REQUIRED || error.message === INCOMPATIBLE_AGENT)
+    ) {
+        result.error = error.message;
     } else if (
         error instanceof ToolError &&
         error.message === toolMessages.TOOL_PROVIDER_CLOSE_FAILED

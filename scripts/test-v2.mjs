@@ -17,7 +17,7 @@ const scenarios = [
     ['codex', 'retry'],
 ];
 
-async function testScenario(cli, root, provider, scenario) {
+async function testScenario(cli, root, provider, scenario, cwd = tmpdir()) {
     const file = path.join(root, 'launch.json');
     const input = {
         version: 2,
@@ -35,7 +35,7 @@ async function testScenario(cli, root, provider, scenario) {
         process.execPath,
         ['--import', preload.href, cli, '--config', file],
         {
-            cwd: tmpdir(),
+            cwd,
             timeout: 45000,
             env: {
                 PATH: path.dirname(process.execPath),
@@ -59,6 +59,11 @@ async function testScenario(cli, root, provider, scenario) {
     );
     assert.equal(run.code ?? 0, failed ? 1 : 0);
     assert.equal(result.agent, provider);
+    assert.deepEqual(result.browser, {
+        headless: true,
+        viewport: {width: 1280, height: 720},
+        deviceScaleFactor: 1,
+    });
     if (refusal) assert.equal(result.phase, 'execution');
     assert.equal(result.taskComplete, !refusal);
     assert.equal(result.outputsComplete, !failed);
@@ -85,9 +90,10 @@ async function testScenario(cli, root, provider, scenario) {
         assert.equal(createHash('sha256').update(bytes).digest('hex'), image.sha256);
     }
     process.stdout.write('Passed synthetic ' + provider + ' ' + scenario + '\n');
+    return {directory, result};
 }
 
-export async function testV2(cli) {
+export async function testV2(cli, workspace) {
     const root = await fs.realpath(
         await fs.mkdtemp(path.join(tmpdir(), 'screencaster-batch-test-')),
     );
@@ -98,9 +104,18 @@ export async function testV2(cli) {
             await fs.chmod(agent, 0o700);
         }
         for (const [provider, scenario] of scenarios) {
-            await testScenario(cli, root, provider, scenario);
+            const first = await testScenario(cli, root, provider, scenario);
+            if (workspace && provider === 'codex' && scenario === 'success') {
+                const second = await testScenario(cli, root, provider, scenario, workspace);
+                assert.notEqual(first.directory, second.directory);
+                assert.deepEqual(first.result.tools, second.result.tools);
+                assert.deepEqual(first.result.artifacts, second.result.artifacts);
+            }
         }
-        assert.equal((await fs.readdir(path.join(root, 'runs'))).length, scenarios.length);
+        assert.equal(
+            (await fs.readdir(path.join(root, 'runs'))).length,
+            scenarios.length + Number(Boolean(workspace)),
+        );
     } finally {
         await fs.rm(root, {force: true, recursive: true});
     }

@@ -30,6 +30,7 @@ npm run lint
 npm test
 npm run test:coverage
 npm run test:architecture
+npm run test:v2
 npm run test:package
 npm run watch
 ```
@@ -50,9 +51,11 @@ writing. The package check runs this verification in CI.
 `npm test` runs the unit and architecture suites. `npm run test:coverage` runs the
 same suites with V8 coverage and writes `coverage/lcov.info` for SonarCloud.
 Browser integration tests and page-realm scripts are not measured by that report.
-Browser integration tests run separately with
-`npm run test:browser` and require Playwright Chromium and FFmpeg. Install the
-browser with `npx playwright install chromium` if it is not already available.
+`npm run test:v2` exercises the CLI with synthetic browser sessions and local
+agent fixtures. The package check repeats those cases after installing the
+tarball. Both checks run without a browser, model account or API keys.
+Live integration tests run separately with `npm run test:browser` and require
+the [browser used by Playwright MCP](#playwright-mcp-setup) and FFmpeg.
 FFmpeg must be on `PATH`, or configured with `FFMPEG_PATH`.
 Use a recent FFmpeg build with `-/filter_complex` support; FFmpeg 4.4 is too old
 for video exports. The build also needs the `libvpx-vp9` and `libopus` encoders.
@@ -111,12 +114,15 @@ The configuration version is independent of the npm package version.
 
 ### First screenshot with v2
 
-Use Node.js 24+ and install the package and its Chromium binary in your project.
+Use Node.js 24+ and install the package in your project.
 
 ```sh
 npm install @diplodoc/screencaster
-npx playwright install chromium
 ```
+
+Both versions use [Playwright MCP](#playwright-mcp-setup) for capture. The
+package starts the driver privately. No separate MCP server configuration
+or browser connection settings are needed.
 
 Install and sign in to a local Codex CLI (`codex`) or Claude Code (`claude`).
 Choose the provider explicitly. Its CLI must support noninteractive execution
@@ -158,6 +164,29 @@ The library offers `await runFromConfig(path, signal?)` for the same workflow.
 `parseV2Config(input)` validates the JSON contract and applies defaults.
 Opening files, resolving executables, checking site access and initializing
 adapters require launch preparation.
+
+### Playwright MCP setup
+
+The capture driver is `@playwright/mcp`. It uses its own Playwright version
+and requires a matching Chromium installation on the host. A run never
+downloads a browser or switches drivers. The agent uses Screencaster tools
+and has no access to the private driver connection.
+
+If that browser is missing, run the following once from the installed project
+or a built Diplodoc workspace. It resolves the CLI from the driver, including
+when npm has hoisted dependencies to a workspace root.
+
+```sh
+node --input-type=module -e '
+import {execFileSync} from "node:child_process"
+import {createRequire} from "node:module"
+import {dirname, join} from "node:path"
+const pkg = createRequire(import.meta.resolve("@diplodoc/screencaster"))
+const driver = createRequire(pkg.resolve("@playwright/mcp/package.json"))
+const cli = join(dirname(driver.resolve("playwright/package.json")), "cli.js")
+execFileSync(process.execPath, [cli, "install", "chromium"], {stdio: "inherit"})
+'
+```
 
 ### Diplodoc Playground guide
 
@@ -336,6 +365,7 @@ workspace with hoisted dependencies, adjust that relative path to the
 workspace root. `"./run.config.schema.json"` works only with an adjacent
 copy. The packaged harness resolves from the installed package in either case.
 
+Launch files for both versions are limited to 4 MiB.
 Resolve `--config` from the working directory. Paths inside the file use the
 config directory, including relative paths obtained from env references.
 Bare executable names use `PATH`. Paths containing separators are resolved
@@ -430,7 +460,8 @@ Read `result.status` together with `taskComplete`, `outputsComplete`,
 publication stays `draft`. Process exit codes are `0` for `completed`,
 `1` for `failed`, `2` for `invalid`, `3` for `needsInput`, `4` for `limit`
 and `130` for `cancelled`. A failure before workspace creation may leave no
-report. Preserve available evidence after failure. Never retry a mutation
+report. The runner reserves 30 seconds for cleanup outside the agent budget.
+Preserve available evidence after failure. Never retry a mutation
 whose outcome is unknown.
 
 ### V1 stdio and migration
@@ -449,7 +480,9 @@ performs an in-memory conversion. Pass an absolute `cwd` and the paths `sourceDi
 `targetDirectory`, plus any legacy `flags`, `ffmpegPath` and new `task`,
 `agent` and `requireScreenshots` choices. Use `config` only when `complete` is
 true. Otherwise inspect `issues` and complete the unversioned `draft` locally.
-It never imports an aggregate provider to infer permissions.
+It never imports an aggregate provider to infer permissions. When moving the
+file, check relative paths inside opaque module options and environment
+variables such as the path to a prepared storage state.
 
 | V1                                    | V2                                                                                              |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------- |
