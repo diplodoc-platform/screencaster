@@ -201,6 +201,10 @@ export class CaptureRun {
         });
     }
 
+    get instructionPlan() {
+        return this.plan && structuredClone(this.plan);
+    }
+
     registerPlan(value: unknown) {
         this.assertIdle();
         if (!this.source || this.finished || this.recorder.journal.actions.length || this.plan) {
@@ -222,7 +226,7 @@ export class CaptureRun {
         }));
         writePrivateJson(path.join(this.directory, 'plan.json'), this.plan);
         this.save();
-        return this.plan;
+        return structuredClone(this.plan);
     }
 
     beginStep(id: number) {

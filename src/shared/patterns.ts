@@ -36,3 +36,4 @@ export const INPUT_VALUE_SEPARATOR_PATTERN = /:\s*/;
 export const DOM_ATTRIBUTES_ANNOTATION_PATTERN = /\[DOM attributes: (\{.*\})\]:?$/;
 
 export const OUTLINE_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+export const ARTIFACT_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
