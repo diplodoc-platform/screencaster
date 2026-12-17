@@ -1,7 +1,7 @@
 export const SPECIFY_DIRECTORY_FOR_LOCAL_RUN_ARTIFACTS_USE_HELP =
     'Specify directory in --config or use --directory for local run artifacts. Use --help for options.';
 export const INVALID_LAUNCH_CONFIG =
-    'Invalid launch config: expected a version 1 JSON configuration with supported fields and values';
+    'Invalid launch config: expected a readable JSON file with supported fields and values';
 export const LAUNCH_CONFIG_ENV_MISSING =
     'The storageState environment variable configured for this launch is empty or missing';
 export const AMBIGUOUS_LAUNCH_CAPABILITIES =

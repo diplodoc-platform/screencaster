@@ -11,6 +11,7 @@ import {BrowserPolicy} from '../../browser/policy.js';
 import {PRIVATE_FILE_MODE} from '../../shared/config.js';
 import {createTts} from '../../providers/speechkit-factory.js';
 import {validateHostProviders} from '../host-providers.js';
+import {RunResources} from '../run-resources.js';
 
 import {ADAPTER_ERRORS} from './adapter-messages.js';
 import {assertTargetAccess, checkCaptureProtection} from './policy.js';
@@ -23,10 +24,8 @@ export type AdapterContext = {
     signal: AbortSignal;
     env: NodeJS.ProcessEnv;
 };
-type Cleanup = () => void | Promise<void>;
 export class RunAdapters {
-    private readonly disposers: Cleanup[] = [];
-    private closing?: Promise<void>;
+    private readonly resources = new RunResources();
     private readonly context: AdapterContext;
     constructor(context: AdapterContext) {
         this.context = context;
@@ -66,9 +65,8 @@ export class RunAdapters {
         }
     }
 
-    close() {
-        this.closing ??= this.release();
-        return this.closing;
+    async close() {
+        if (!(await this.resources.close())) throw new Error(ADAPTER_ERRORS.cleanup);
     }
 
     private async create(descriptor: ModuleAdapter, name: string): Promise<unknown> {
@@ -83,7 +81,7 @@ export class RunAdapters {
             ...this.context,
             env: {...this.context.env},
         });
-        if (typeof value?.close === 'function') this.disposers.push(() => value.close());
+        if (typeof value?.close === 'function') this.resources.defer(() => value.close());
         signal.throwIfAborted();
         return value;
     }
@@ -129,17 +127,5 @@ export class RunAdapters {
         const {tts} = validateHostProviders({tts: await this.create(adapter, 'createTts')});
         if (!tts) throw new Error(ADAPTER_ERRORS.factory);
         return tts;
-    }
-
-    private async release() {
-        let failed = false;
-        for (const close of this.disposers.reverse()) {
-            try {
-                await close();
-            } catch {
-                failed = true;
-            }
-        }
-        if (failed) throw new Error(ADAPTER_ERRORS.cleanup);
     }
 }

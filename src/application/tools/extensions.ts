@@ -16,6 +16,7 @@ import {BrowserActionError} from '../../browser/outcome.js';
 import {screenshotOptionsSchema} from '../../browser/capture/screenshot.js';
 import {sanitizeForModel} from '../../shared/sanitize-for-model.js';
 import {ARTIFACT_NAME_PATTERN} from '../patterns.js';
+import {RunResources} from '../run-resources.js';
 
 import {TOOL_DESCRIPTIONS} from './descriptions.js';
 import {ToolError} from './registry.js';
@@ -134,18 +135,10 @@ export async function collectExtensions(
     adapters: readonly ToolAdapter[],
     context: ProviderContext,
 ) {
-    const cleanup: Array<() => void | Promise<void>> = [];
+    const cleanup = new RunResources();
     const tools: ProviderTool[] = [];
     const close = async () => {
-        let failed = false;
-        for (const dispose of cleanup.splice(0).reverse()) {
-            try {
-                await dispose();
-            } catch {
-                failed = true;
-            }
-        }
-        if (failed) throw new ToolError(TOOL_PROVIDER_CLOSE_FAILED);
+        if (!(await cleanup.close())) throw new ToolError(TOOL_PROVIDER_CLOSE_FAILED);
     };
     const seen = new Set([...Object.keys(TOOL_DESCRIPTIONS), 'screencaster_reference']);
     function add(spec: ExtensionTool) {
@@ -164,13 +157,13 @@ export async function collectExtensions(
                     baseDirectory: context.baseDirectory,
                     signal: context.signal,
                 });
-                if (typeof value?.close === 'function') cleanup.push(() => value.close());
+                if (typeof value?.close === 'function') cleanup.defer(() => value.close());
                 const provider = providerSchema.parse(value);
                 for (const tool of provider.tools)
                     add({...tool, invoke: moduleHandler(tool, context)});
             } else {
                 const provider = await loadCommands(adapter.options, context);
-                cleanup.push(provider.close);
+                cleanup.defer(provider.close);
                 for (const tool of provider.tools) add(tool);
             }
         }
