@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import {AsyncLocalStorage} from 'node:async_hooks';
 
 import {
     FFMPEG_BINARY,
@@ -18,6 +19,12 @@ export class FfmpegError extends Error {
     }
 }
 
+const executable = new AsyncLocalStorage<string>();
+
+export function withFfmpeg<T>(binary: string, work: () => T): T {
+    return executable.run(binary, work);
+}
+
 // No shell interpolation, credentials or FFmpeg diagnostics in errors.
 export function ffmpeg(
     args: string[],
@@ -27,9 +34,13 @@ export function ffmpeg(
 ): Promise<{hasAudio: boolean}> {
     return new Promise((resolve, reject) => {
         throwIfMediaAborted(signal);
-        const child = spawn(process.env.FFMPEG_PATH || FFMPEG_BINARY, ['-nostdin', ...args], {
-            stdio: ['ignore', 'pipe', 'pipe'],
-        });
+        const child = spawn(
+            executable.getStore() ?? (process.env.FFMPEG_PATH || FFMPEG_BINARY),
+            ['-nostdin', ...args],
+            {
+                stdio: ['ignore', 'pipe', 'pipe'],
+            },
+        );
         let pending = '';
         let stderrTail = '';
         let hasAudio = false;
