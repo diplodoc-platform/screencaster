@@ -10,7 +10,11 @@ export const HOST_PROVIDERS_LOAD_FAILED = 'Could not load the trusted provider m
 export const PRIVATE_AUTH_CONFIG_REQUIRED =
     'Authentication/TTS config must be a regular private file (chmod 600 on POSIX), not a symlink';
 export const CLI_USAGE =
-    'Usage: screencaster --config <config.json>\n       screencaster --directory <runs-root> [--providers <trusted-module.mjs>] [--storageState <private-state.json>] [--policy <policy.json>]\nCLI flags override config fields. Config paths are relative to the config file.\n';
+    'Usage: screencaster --config <config.json>\n       screencaster --directory <runs-root> [--providers <trusted-module.mjs>] [--storageState <private-state.json>] [--policy <policy.json>]\nVersion 1 starts the stdio MCP server and accepts CLI overrides. Version 2 runs one task and accepts only --config.\nConfig paths are relative to the config file. CLI paths are relative to the working directory.\n';
+export const PRIVATE_V2_CONFIG_REQUIRED =
+    'Version 2 requires a private regular config file (chmod 600 on POSIX) without symlinks';
+export const V2_CONFIG_REQUIRED = 'An autonomous run requires --config with version 2';
+export const LAUNCH_CONFIG_TOO_LARGE = 'Invalid launch config: the file exceeds the 4 MiB limit';
 export const PROVIDER_MODULE_MUST_EXPORT_LOADER_AND_OR_TTS =
     'Trusted provider module must export valid loader, tts, policyFactory, authentication or screenshotPolicy capabilities';
 export const LOAD_ONE_INSTRUCTION_BEFORE_RECORDING_ACTIONS =
