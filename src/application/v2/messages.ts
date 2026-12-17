@@ -1,4 +1,8 @@
 export const V2_ERRORS = {
+    policyInput: 'policy.browser: expected a valid inline policy or readable policy file',
+    target: 'task.url is outside the configured browser or network policy',
+    authTarget: 'adapters.authentication does not allow the task.url origin',
+    guard: 'capture.screenshots.redaction requires a network guard in policy.browser',
     config: 'Invalid v2 configuration',
     product: 'outputs: request screenshots.required, video or capture.video: true',
     recording:
