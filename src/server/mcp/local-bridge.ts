@@ -7,7 +7,7 @@ import {mkdir, rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {Server} from '@modelcontextprotocol/sdk/server/index.js';
+import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
     CallToolRequestSchema,
@@ -57,7 +57,10 @@ export async function openLocalBridge(dispatcher: ToolDispatcher) {
             socket.destroy();
             return;
         }
-        const server = new Server(MCP_IDENTITY, {capabilities: {tools: {}}});
+        const mcp = new McpServer(MCP_IDENTITY);
+        const {server} = mcp;
+        // Declaring tools in the constructor installs the SDK registry and advertises listChanged.
+        server.registerCapabilities({tools: {}});
         server.onerror = markFailed;
         socket.on('error', () => socket.destroy());
         const disconnected = new Promise<void>((resolve) => socket.once('close', () => resolve()));
@@ -75,7 +78,7 @@ export async function openLocalBridge(dispatcher: ToolDispatcher) {
         );
         const transport = new StdioServerTransport(socket, socket);
         transport.onclose = () => socket.destroy();
-        const connected = server.connect(transport).catch(() => {
+        const connected = mcp.connect(transport).catch(() => {
             failed = true;
             socket.destroy();
         });
@@ -84,7 +87,7 @@ export async function openLocalBridge(dispatcher: ToolDispatcher) {
         const disposed = disconnected
             .then(async () => {
                 await connected;
-                await server.close();
+                await mcp.close();
             })
             .catch(markFailed)
             .finally(() => {

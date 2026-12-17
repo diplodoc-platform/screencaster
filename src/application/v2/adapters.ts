@@ -100,7 +100,7 @@ export class RunAdapters {
             const source = adapter.options.path;
             const value = typeof source === 'string' ? source : this.context.env[source.env];
             try {
-                if (!value) throw new Error();
+                if (!value) throw new Error(ADAPTER_ERRORS.state);
                 storageStatePath = path.resolve(this.context.baseDirectory, value);
                 const info = await lstat(storageStatePath);
                 if (
@@ -108,7 +108,7 @@ export class RunAdapters {
                     !info.size ||
                     (process.platform !== 'win32' && info.mode % 0o1000 !== PRIVATE_FILE_MODE)
                 )
-                    throw new Error();
+                    throw new Error(ADAPTER_ERRORS.state);
             } catch {
                 throw new LaunchValidationError([ADAPTER_ERRORS.state]);
             }

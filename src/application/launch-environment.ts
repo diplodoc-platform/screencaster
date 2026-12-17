@@ -53,7 +53,7 @@ export async function loadLaunchEnvironment(
         // Existing values, including empty strings, have precedence over the file.
         for (const [name, value] of values) {
             registerSecret(value);
-            if (environment[name] === undefined) environment[name] = value;
+            environment[name] ??= value;
         }
     } catch {
         throw new Error(INVALID_LAUNCH_ENV_FILE);

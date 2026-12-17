@@ -6,7 +6,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {MAX_SOURCE_BYTES} from '../../../src/instruction/config.js';
 import {loadTask, taskSchema} from '../../../src/instruction/task.js';
-import {sourcePolicySchema} from '../../../src/shared/sources/reader.js';
+import {MAX_SOURCE_URL_CHARS} from '../../../src/shared/sources/config.js';
+import {sourcePolicySchema, sourceUrlSchema} from '../../../src/shared/sources/reader.js';
 
 let baseDirectory: string;
 const url = 'https://app.example.org/#settings';
@@ -24,6 +25,12 @@ afterEach(async () => {
 });
 
 describe('v2 task contract', () => {
+    it('limits the original URL length before trimming whitespace', () => {
+        const padded = url.padEnd(MAX_SOURCE_URL_CHARS);
+        expect(sourceUrlSchema.parse(padded)).toBe(url);
+        expect(sourceUrlSchema.safeParse(padded + ' ').success).toBe(false);
+    });
+
     it('requires an HTTP(S) entry and one bounded instruction without embedded credentials', () => {
         for (const target of ['invalid', 'file:///public', 'https://user:pass@app.test']) {
             expect(taskSchema.safeParse({url: target, instruction}).success).toBe(false);
@@ -110,6 +117,24 @@ describe('v2 task contract', () => {
         expect(source.markdown).toBe('[next](docs/page.md)\n' + block);
     });
 
+    it('recognizes HTML boundaries and preserves list numbering and escaped table cells', async () => {
+        const load = async (id: string, content: string) => {
+            const {source} = await loadTask(
+                {url, instruction},
+                {...options(id), loader: async () => ({content})},
+            );
+            return source.markdown;
+        };
+        expect(await load('plain', '<preview>text</preview>')).toBe('<preview>text</preview>');
+        expect(await load('heading', '  <H1>Sign in settings</H1>')).toBe('# Sign in settings');
+        const html =
+            '<!DOCTYPE html><ol start="invalid"><li>One</li><li hidden>Skip</li><li>Two</li></ol>' +
+            '<table><tr><td>A|B</td></tr></table>';
+        const markdown = await load('document', html);
+        expect(markdown).toContain('1. One\n2. Two');
+        expect(markdown).toContain(String.raw`| A\|B |`);
+    });
+
     it('checks each requested origin before following a redirect and omits cookies', async () => {
         const fetch = vi.fn(
             async () =>
@@ -143,6 +168,9 @@ describe('v2 task contract', () => {
     it.each([
         '<title>Sign In</title><p>Enter your name</p>',
         '<h1>403 Forbidden</h1>',
+        '<h1>500</h1>',
+        '<title>Page Not Found | Help</title><p>Help</p>',
+        '<h1>Вход — Сервис</h1>',
         '<input type=password><p>Welcome</p>',
         '<html><script>test</script></html>',
         '',

@@ -4,7 +4,7 @@ import {open} from 'node:fs/promises';
 import path from 'node:path';
 import {z} from 'zod';
 
-import {HTML_EXTENSION, HTML_MARKUP, SHA256_PATTERN} from './patterns.js';
+import {HTML_DOCTYPE, HTML_EXTENSION, HTML_OPENING_TAG, SHA256_PATTERN} from './patterns.js';
 import {
     HTML_MEDIA_TYPES,
     MAX_REDIRECTS,
@@ -42,7 +42,7 @@ export type SourceOptions = {
 export const sourceUrlSchema = z
     .string()
     .max(MAX_SOURCE_URL_CHARS)
-    .url()
+    .check(z.url())
     .refine((value) => {
         try {
             const url = new URL(value);
@@ -112,7 +112,8 @@ export function isHtml(source: DocumentSource): boolean {
     if (type && HTML_MEDIA_TYPES.has(type)) return true;
     if (type && !PLAINTEXT_MEDIA_TYPES.has(type)) throw new SourceError(SOURCE_FORMAT);
     return (
-        HTML_MARKUP.test(source.text) ||
+        HTML_DOCTYPE.test(source.text) ||
+        HTML_OPENING_TAG.test(source.text) ||
         (source.kind === 'file' && HTML_EXTENSION.test(source.location ?? ''))
     );
 }

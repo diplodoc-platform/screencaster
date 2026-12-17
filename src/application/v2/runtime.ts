@@ -25,7 +25,7 @@ export type RunResult = {
     error?: string;
     usage?: {inputTokens: number; outputTokens: number};
     agent?: 'codex' | 'claude';
-    browser?: V2Config['browser'];
+    browser?: NonNullable<V2Config['browser']>;
     recording?: boolean;
     taskComplete: boolean;
     outputsComplete: boolean;

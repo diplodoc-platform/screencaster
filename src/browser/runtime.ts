@@ -401,8 +401,7 @@ export class BrowserRuntime {
             if (
                 !value ||
                 (final &&
-                    (!this.initialClock ||
-                        this.initialClock.recording !== value.recording ||
+                    (this.initialClock?.recording !== value.recording ||
                         this.initialClock.endMs >= value.startMs))
             )
                 throw new Error(MEDIA_CLOCK_UNAVAILABLE);

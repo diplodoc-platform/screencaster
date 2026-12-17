@@ -4,13 +4,26 @@ import {parse} from 'parse5';
 
 import {BLOCK_TAGS, IGNORED_TAGS, MAX_HTML_DEPTH} from './config.js';
 import {UNUSABLE_HTML} from './messages.js';
-import {CODE_MARKS, DOCUMENT_ERROR, HTML_HEADING, SPACE_RUN, TABLE_PIPE} from './patterns.js';
+import {
+    CODE_MARKS,
+    DOCUMENT_ERROR_TITLE,
+    HTML_HEADING,
+    HTTP_ERROR_STATUS,
+    SPACE_RUN,
+    TABLE_PIPE,
+} from './patterns.js';
 
 type Node = DefaultTreeAdapterTypes.ChildNode;
 type Element = DefaultTreeAdapterTypes.Element;
 
 function attribute(node: Element, name: string) {
     return node.attrs.find((a) => a.name === name)?.value;
+}
+
+function checkDocumentTitle(tag: string, title: string) {
+    if (tag !== 'title' && tag !== 'h1') return;
+    if (HTTP_ERROR_STATUS.test(title) || DOCUMENT_ERROR_TITLE.test(title))
+        throw new Error(UNUSABLE_HTML);
 }
 
 function code(content: string, block: boolean) {
@@ -48,8 +61,7 @@ export function extractHtml(html: string, resolveLink: (target: string) => strin
         const tag = node.tagName;
         const value = content.join('');
         const trimmed = value.trim();
-        if ((tag === 'title' || tag === 'h1') && DOCUMENT_ERROR.test(trimmed))
-            throw new Error(UNUSABLE_HTML);
+        checkDocumentTitle(tag, trimmed);
         if (tag === 'head' || tag === 'title') return '';
         if (tag === 'pre') return code(value, true);
         if (pre) return value;
@@ -62,23 +74,7 @@ export function extractHtml(html: string, resolveLink: (target: string) => strin
             const target = href && resolveLink(href);
             return target ? '[' + trimmed + '](' + target + ')' : value;
         }
-        if (tag === 'ol' || tag === 'ul') {
-            let start = Number(attribute(node, 'start') ?? 1);
-            if (!Number.isSafeInteger(start)) start = 1;
-            return (
-                '\n\n' +
-                content
-                    .map((item, index) => {
-                        const child = node.childNodes[index];
-                        if (!('tagName' in child) || child.tagName !== 'li' || !item.trim())
-                            return '';
-                        const prefix = tag === 'ol' ? String(start++) + '. ' : '- ';
-                        return prefix + item.trim() + '\n';
-                    })
-                    .join('') +
-                '\n'
-            );
-        }
+        if (tag === 'ol' || tag === 'ul') return formatList(node, content);
         if (tag === 'tr') return tableRow(node, content);
         if (BLOCK_TAGS.has(tag)) return '\n\n' + trimmed + '\n\n';
         return value;
@@ -91,13 +87,31 @@ export function extractHtml(html: string, resolveLink: (target: string) => strin
     return result;
 }
 
+function formatList(node: Element, content: string[]) {
+    const start = Number(attribute(node, 'start') ?? 1);
+    let number = Number.isSafeInteger(start) ? start : 1;
+    const items = content.map((item, index) => {
+        const child = node.childNodes[index];
+        const text = item.trim();
+        if (!('tagName' in child) || child.tagName !== 'li' || !text) return '';
+        const prefix = node.tagName === 'ol' ? String(number++) + '. ' : '- ';
+        return prefix + text + '\n';
+    });
+    return '\n\n' + items.join('') + '\n';
+}
+
 function tableRow(node: Element, content: string[]) {
     const cells = content
         .filter((_, index) => {
             const child = node.childNodes[index];
             return 'tagName' in child && (child.tagName === 'td' || child.tagName === 'th');
         })
-        .map((cell) => cell.trim().replace(SPACE_RUN, ' ').replace(TABLE_PIPE, '\\|'));
+        .map((cell) =>
+            cell
+                .trim()
+                .replace(SPACE_RUN, ' ')
+                .replace(TABLE_PIPE, String.raw`\|`),
+        );
     const heading = node.childNodes.some((child) => 'tagName' in child && child.tagName === 'th');
     return (
         '| ' +

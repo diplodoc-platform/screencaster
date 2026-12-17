@@ -73,7 +73,7 @@ export async function runProcess(
             if (windows) {
                 // Stop the owned subtree, including a bridge that inherited its pipes.
                 const killer = spawn(
-                    path.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'),
+                    path.join(env.SystemRoot ?? String.raw`C:\Windows`, 'System32', 'taskkill.exe'),
                     ['/T', '/PID', String(child.pid), ...(force ? ['/F'] : [])],
                     {env, stdio: 'ignore', windowsHide: true},
                 );

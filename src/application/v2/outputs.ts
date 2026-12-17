@@ -188,8 +188,7 @@ async function validMedia(
     if (!narration) return true;
     const timeline = exportTimeline(directory, narration.name, raw, artifacts);
     if (
-        !timeline ||
-        timeline.fps !== silent.fps ||
+        timeline?.fps !== silent.fps ||
         timeline.sourceFrames !== silent.sourceFrames ||
         timeline.audioSha256 !== artifacts.get(path.join(narration.name, 'audio.wav'))?.sha256
     )

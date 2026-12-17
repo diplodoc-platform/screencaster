@@ -103,6 +103,16 @@ const safeDiagnostics = new Set<string>([
     INVALID_LAUNCH_ENV_FILE,
 ]);
 
+function isSafeValidationError(error: unknown, phase: string): error is Error {
+    return (
+        error instanceof Error &&
+        (error instanceof LaunchValidationError ||
+            error instanceof ToolError ||
+            phase === 'environment') &&
+        safeDiagnostics.has(error.message)
+    );
+}
+
 function classifyFailure(error: unknown, result: RunResult, signal: AbortSignal, limited: boolean) {
     if (signal.aborted) {
         result.status = limited ? 'limit' : 'cancelled';
@@ -125,13 +135,7 @@ function classifyFailure(error: unknown, result: RunResult, signal: AbortSignal,
     ) {
         result.cleanup = 'failed';
         result.error = V2_ERRORS.cleanup;
-    } else if (
-        error instanceof Error &&
-        (error instanceof LaunchValidationError ||
-            error instanceof ToolError ||
-            result.phase === 'environment') &&
-        safeDiagnostics.has(error.message)
-    ) {
+    } else if (isSafeValidationError(error, result.phase)) {
         result.status = 'invalid';
         result.error = error.message;
     } else {

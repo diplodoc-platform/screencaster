@@ -4,7 +4,7 @@ import {once} from 'node:events';
 import {connect} from 'node:net';
 import {createInterface} from 'node:readline';
 import {setImmediate} from 'node:timers/promises';
-import {Server} from '@modelcontextprotocol/sdk/server/index.js';
+import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {ErrorCode} from '@modelcontextprotocol/sdk/types.js';
 import {afterEach, expect, it, vi} from 'vitest';
 
@@ -60,7 +60,7 @@ async function fixture(overrides: Partial<ToolDispatcher> = {}) {
         capabilities: {},
         clientInfo: {name: 'bridge-test', version: '1'},
     });
-    expect(initialized.result).toBeDefined();
+    expect(initialized.result.capabilities).toEqual({tools: {}});
     socket.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     return {bridge, socket, request, send};
 }
@@ -85,6 +85,16 @@ it('gives each run a distinct private endpoint without passing its address to th
     expect(endpoint.address).not.toContain(id);
     expect(endpoint.address).not.toEqual(relayEndpoint(b.bridge.mcp.args[1]).address);
     expect(() => relayEndpoint(id + '/other')).toThrow('Invalid local relay session');
+});
+
+it('preserves the tool definitions and schemas supplied by the dispatcher', async () => {
+    const tool = {
+        name: 'snapshot',
+        description: 'Read the page',
+        inputSchema: {type: 'object' as const, additionalProperties: false},
+    };
+    const {request} = await fixture({listTools: () => [tool]});
+    expect((await request('tools/list')).result.tools).toEqual([tool]);
 });
 
 it('allows the agent to correct a rejected tool call', async () => {
@@ -141,8 +151,8 @@ it('cancels outstanding calls and waits for their final work on shutdown', async
 it('joins the SDK shutdown even when the relay has already disconnected', async () => {
     const started = deferred();
     const release = deferred();
-    const close = Server.prototype.close;
-    vi.spyOn(Server.prototype, 'close').mockImplementation(async function (this: Server) {
+    const close = McpServer.prototype.close;
+    vi.spyOn(McpServer.prototype, 'close').mockImplementation(async function (this: McpServer) {
         await close.call(this);
         started.resolve();
         await release.promise;
