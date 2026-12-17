@@ -1,3 +1,4 @@
+export const PLAN_SCREENSHOT_CONFLICT = 'Planned screenshot names must be unique across steps';
 export const PLAN_BELONGS_TO_A_DIFFERENT_INSTRUCTION_SOURCE =
     'Plan belongs to a different instruction source';
 export const PLAN_REQUIRES_UNIQUE_STEP_IDS_AND_QUOTES_FROM =
