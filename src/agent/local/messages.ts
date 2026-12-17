@@ -1,0 +1,10 @@
+export const INCOMPATIBLE_AGENT = 'Unsupported local agent CLI version or capabilities';
+export const AUTH_REQUIRED = 'Local agent authentication is required';
+export const AGENT_UNAVAILABLE = 'Local agent executable is unavailable';
+export const AGENT_CANCELLED = 'Local agent cancelled';
+export const AGENT_FAILED = 'Local agent execution failed';
+export const AGENT_PROTOCOL_ERROR = 'Local agent returned an invalid event stream';
+export const AGENT_OUTPUT_LIMIT = 'Local agent output exceeded its limit';
+export const AGENT_INPUT_LIMIT = 'Invalid local agent input';
+export const AGENT_CLEANUP_FAILED = 'Local agent shutdown could not be confirmed';
+export const MCP_CONFIG_FAILED = 'Temporary agent connection configuration failed';
