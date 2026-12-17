@@ -385,10 +385,21 @@
     "@types/node": "^24.13.3",
     "@types/pngjs": "^6.0.5",
     "@vitest/coverage-v8": "^4.1.12",
-    "esbuild": "^0.27.7",
+    "esbuild": "^0.28.2",
     "prettier": "^3.9.10",
     "typescript": "^6.0.3",
     "vitest": "^4.1.4"
+  },
+  "overrides": {
+    "@diplodoc/infra@2.5.0": {
+      "esbuild": "$esbuild"
+    },
+    "file-entry-cache@6 || 7": {
+      "flat-cache": "4.0.1"
+    },
+    "svgo@3": {
+      "css-what": "8.1.0"
+    }
   },
   "engines": {
     "node": ">=24",
