@@ -130,6 +130,17 @@ function compileTool(spec: ExtensionTool, context: ProviderContext): ProviderToo
     };
 }
 
+async function loadModule(
+    adapter: Extract<ToolAdapter, {module: string}>,
+    context: ProviderContext,
+) {
+    const {baseDirectory, signal} = context;
+    const url = pathToFileURL(path.resolve(baseDirectory, adapter.module)).href;
+    const imported = await import(url);
+    signal.throwIfAborted();
+    return imported.createTools(adapter.options ?? {}, {baseDirectory, signal});
+}
+
 export async function collectExtensions(
     adapters: readonly ToolAdapter[],
     context: ProviderContext,
@@ -157,21 +168,16 @@ export async function collectExtensions(
         for (const adapter of z.array(toolAdapterSchema).parse(adapters)) {
             context.signal.throwIfAborted();
             if ('module' in adapter) {
-                const url = pathToFileURL(path.resolve(context.baseDirectory, adapter.module)).href;
-                const imported = await import(url);
-                context.signal.throwIfAborted();
-                const value = await imported.createTools(adapter.options ?? {}, {
-                    baseDirectory: context.baseDirectory,
-                    signal: context.signal,
-                });
+                const value = await loadModule(adapter, context);
                 if (typeof value?.close === 'function') cleanup.push(() => value.close());
                 const provider = providerSchema.parse(value);
-                for (const tool of provider.tools)
-                    add({...tool, invoke: moduleHandler(tool, context)});
+                provider.tools.forEach((tool) =>
+                    add({...tool, invoke: moduleHandler(tool, context)}),
+                );
             } else {
                 const provider = await loadCommands(adapter.options, context);
                 cleanup.push(provider.close);
-                for (const tool of provider.tools) add(tool);
+                provider.tools.forEach(add);
             }
         }
         context.signal.throwIfAborted();
