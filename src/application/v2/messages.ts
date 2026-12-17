@@ -16,3 +16,15 @@ export const V2_ERRORS = {
     override:
         'Use runtime.directory, adapters.authentication, adapters and policy.browser instead of v1 overrides',
 } as const;
+
+export const MIGRATION_ERRORS = {
+    cwd: 'cwd must be the absolute directory used for the v1 command',
+    providers:
+        'providers requires manual mapping to individual adapters, including adapters.instructionLoader for a loader',
+    directory: 'Specify the v1 directory or its CLI override to preserve the run root',
+    url: 'Provide task.url or the original browser.url',
+    instruction: 'Provide task.instruction to define the work for this run',
+    agent: 'Select adapters.agent.provider explicitly',
+    nested: 'Review policy.capture.networkAllowedOrigins. V1 ignored this field. Place intended restrictions alongside rules in policy.browser.inline',
+    invalid: 'Expected a JSON v1 launch configuration',
+} as const;
