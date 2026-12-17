@@ -11,9 +11,11 @@ import type {ScreenshotCapturePolicy} from './capture/capture-policy.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {createRequire} from 'node:module';
 import {Ajv2020} from 'ajv/dist/2020.js';
 
 import {PRIVATE_DIRECTORY_MODE, PRIVATE_FILE_MODE} from '../shared/config.js';
+import {McpStdioClient} from '../transport/mcp/client.js';
 import {filterTopmostDialog} from '../shared/snapshot/parser.js';
 import {isMissingTargetRef} from '../transport/mcp/native-failure.js';
 import {type SnapshotPage, snapshotPage} from '../shared/snapshot/page.js';
@@ -24,8 +26,6 @@ import {registerSecret, sanitizeForModel} from '../shared/sanitize-for-model.js'
 import {writePrivateJson} from '../shared/private-files.js';
 import {summarizeReceipt} from '../transport/mcp/receipt.js';
 
-import {driverTools} from './driver-tools.js';
-import {BrowserDriver} from './driver.js';
 import {
     BROWSER_CLOSE_TIMEOUT_MS,
     DEFAULT_TIMEOUT,
@@ -109,13 +109,14 @@ import {
     UPLOAD_CONTROL_DID_NOT_OPEN_A_USABLE_FILE,
     USE_POLICY_CHECKED_SCREENSHOT,
 } from './messages.js';
-import {DEFAULT_VIEWPORT} from './constants.js';
+import {DEFAULT_VIEWPORT, MCP_NAVIGATION_TIMEOUT_MS} from './constants.js';
 import {captureScreenshot} from './capture/capture-screenshot.js';
 import {
     assertRecordingPrivacy,
     needsRedactionGuard,
     prepareScreenshotCapturePolicy,
 } from './capture/capture-policy.js';
+import {assertDriverBrowserInstalled} from './browser-installation.js';
 import {
     type ScreenshotMetadata,
     type ScreenshotOptions,
@@ -164,6 +165,7 @@ const CANCEL_TRANSITION_DIALOG_HINT = [
     'After cancellation inspect a fresh verified page; do not assume the draft was saved or repeat the initiating action.',
 ].join(' ');
 
+const require = createRequire(import.meta.url);
 function hasFileChooser(snapshot: string): boolean {
     return FILE_CHOOSER_MODAL_PATTERN.test(snapshot.split('### Snapshot')[0]);
 }
@@ -185,14 +187,14 @@ export type BrowserRuntimeOptions = {
 };
 
 export class BrowserRuntime {
-    protected client: BrowserDriver;
+    protected client: McpStdioClient;
     protected readonly policy: BrowserPolicy;
     protected readonly contextGuard: BrowserContextGuard;
     protected targetUrl: string | undefined;
     protected outputDir: string | undefined;
     protected videoDir: string | undefined;
     protected recordedVideoFile: string | undefined;
-    protected driverStopped = false;
+    protected mcpStopped = false;
     protected readonly lifecycle = new RuntimeState();
     protected readonly dialogs = new DialogState();
     protected readonly dispatches = new DispatchState();
@@ -244,7 +246,9 @@ export class BrowserRuntime {
         }
         this.runtimeOptions = {...options, screenshotPolicy};
         this.policy = options.policy;
-        this.client = new BrowserDriver();
+        this.client = new McpStdioClient({
+            onDiagnostic: (event) => this.recordObservationDiagnostic(event),
+        });
         this.contextGuard = new BrowserContextGuard(this.client, () =>
             this.lifecycle.loseContext(),
         );
@@ -269,7 +273,7 @@ export class BrowserRuntime {
         this.dialogs.invalidate();
         this.stopPromise = undefined;
         this.abortPromise = undefined;
-        this.driverStopped = false;
+        this.mcpStopped = false;
         this.startup = this.initializeBrowser({...opts, ...environment});
         try {
             await this.startup;
@@ -309,7 +313,7 @@ export class BrowserRuntime {
         try {
             await this.stopPromise;
         } finally {
-            if (this.driverStopped && this.outputDir && !options.preserveTemporaryFiles) {
+            if (this.mcpStopped && this.outputDir && !options.preserveTemporaryFiles) {
                 fs.rmSync(this.outputDir, {recursive: true, force: true});
                 this.outputDir = undefined;
             }
@@ -327,13 +331,13 @@ export class BrowserRuntime {
                 // otherwise the client could spawn after a completed early stop.
                 await this.client.stop().catch(() => {});
                 await this.startup?.catch(() => {});
-                await this.stopDriver();
+                await this.stopMcp();
                 this.lifecycle.settle('aborted');
             } catch (error) {
                 this.lifecycle.settle('failed');
                 throw error;
             } finally {
-                if (this.driverStopped && this.outputDir) {
+                if (this.mcpStopped && this.outputDir) {
                     fs.rmSync(this.outputDir, {recursive: true, force: true});
                     this.outputDir = undefined;
                 }
@@ -448,9 +452,9 @@ export class BrowserRuntime {
     async verifyPage(expected: {url: string; heading: string}): Promise<void> {
         this.policy.assertUrl(expected.url, 'read');
         await this.getSnapshot();
-        const result = await this.client.runProgram(
-            driverScript('verify-page', {expected: expected}),
-        );
+        const result = await this.client.callTool('browser_run_code', {
+            code: driverScript('verify-page', {expected: expected}),
+        });
         if (!PAGE_VERIFIED_RESULT_PATTERN.test(extractText(result as McpResult))) {
             throw new Error(INDEPENDENT_PAGE_VERIFICATION_FAILED_URL_OR_VISIBLE_HEADING);
         }
@@ -459,13 +463,13 @@ export class BrowserRuntime {
     async observeCheckpoint(expected: PageCheckpoint, waitMs = 0): Promise<boolean> {
         this.policy.assertUrl(expected.url, 'read');
         await this.getSnapshot();
-        const result = await this.client.runProgram(
-            driverScript('observe-checkpoint', {
+        const result = await this.client.callTool('browser_run_code', {
+            code: driverScript('observe-checkpoint', {
                 expected: expected,
                 waitMs_0: waitMs > 0,
                 waitMs: waitMs,
             }),
-        );
+        });
         return CHECKPOINT_OBSERVED_RESULT_PATTERN.test(extractText(result as McpResult));
     }
 
@@ -473,7 +477,9 @@ export class BrowserRuntime {
         if (!this.policy.guardOptions) {
             return;
         }
-        const result = await this.client.runProgram(driverScript('check-request-guard'));
+        const result = await this.client.callTool('browser_run_code', {
+            code: driverScript('check-request-guard'),
+        });
         const healthy = REQUEST_GUARD_HEALTH_RESULT_PATTERN.exec(extractText(result as McpResult));
         if (healthy) {
             this.requestGuardObservation = healthy.slice(1).some((count) => Number(count) > 0)
@@ -507,7 +513,7 @@ export class BrowserRuntime {
         const read = async () => {
             try {
                 const snapshot = await this.readSnapshot();
-                // A native dialog or file chooser can suspend page operations.
+                // MCP blocks run_code while a native dialog/file chooser is pending.
                 // Only its dedicated modal tool can proceed; check continuity after it clears.
                 if (!hasNativeDialog(snapshot.snapshot) && !hasFileChooser(snapshot.snapshot)) {
                     await this.contextGuard.check();
@@ -600,8 +606,9 @@ export class BrowserRuntime {
         let after = before;
         try {
             if (present.length) {
-                const result = (await this.client.runProgram(
-                    inputEvidenceCode(present),
+                const result = (await this.client.callTool(
+                    'browser_run_code',
+                    {code: inputEvidenceCode(present)},
                     DEFAULT_TIMEOUT,
                 )) as McpResult;
                 if (!result || result.isError) {
@@ -652,7 +659,7 @@ export class BrowserRuntime {
             return await this.callModelTool(name, args, onImage);
         } catch (error) {
             if (error instanceof NavigationDialogPendingError) {
-                // The driver cannot run the continuity probe while the native dialog is
+                // MCP cannot run the continuity probe while the native dialog is
                 // pending. The exact initiating page was checked; verify again
                 // through the normal observation after the explicit dialog answer.
                 throw error;
@@ -826,51 +833,79 @@ export class BrowserRuntime {
         this.videoDir = opts.videoDir ? path.resolve(opts.videoDir) : undefined;
         this.recordedVideoFile = undefined;
         this.initialClock = undefined;
-        this.outputDir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'screencaster-browser-'));
+        this.outputDir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'screencaster-mcp-'));
         this.outputDir = fs.realpathSync(this.outputDir);
         fs.chmodSync(this.outputDir, PRIVATE_DIRECTORY_MODE);
         const viewport = opts.viewport ?? DEFAULT_VIEWPORT;
-        const network = {
-            blockedOrigins: this.runtimeOptions.blockedOrigins,
-            allowedOrigins: this.policy.networkAllowedOrigins,
-            allowsNavigation: (url: string) => this.policy.allows(url, 'read'),
-        };
-        await this.client.start({
-            headless: opts.headless !== false,
-            contextOptions: {
-                viewport,
-                deviceScaleFactor: this.runtimeOptions.deviceScaleFactor ?? 1,
-                userAgent: opts.userAgent,
-                ...(opts.locale ? {locale: opts.locale} : {}),
-                ...(opts.colorScheme ? {colorScheme: opts.colorScheme} : {}),
-                ...(this.policy.guardOptions ||
-                network.blockedOrigins?.length ||
-                network.allowedOrigins
-                    ? {serviceWorkers: 'block'}
-                    : {}),
-                ...(opts.storageStatePath
-                    ? {storageState: path.resolve(opts.storageStatePath)}
-                    : {}),
-                ...(this.videoDir ? {recordVideo: {dir: this.videoDir, size: viewport}} : {}),
+        const config = {
+            outputDir: this.outputDir,
+            timeouts: {navigation: MCP_NAVIGATION_TIMEOUT_MS},
+            capabilities: ['storage'],
+            browser: {
+                isolated: true,
+                launchOptions: {
+                    headless: opts.headless !== false,
+                    args: ['--enable-cursor-compositing'],
+                },
+                contextOptions: {
+                    viewport,
+                    deviceScaleFactor: this.runtimeOptions.deviceScaleFactor ?? 1,
+                    ...(opts.userAgent ? {userAgent: opts.userAgent} : {}),
+                    ...(opts.locale ? {locale: opts.locale} : {}),
+                    ...(opts.colorScheme ? {colorScheme: opts.colorScheme} : {}),
+                    ...(this.policy.guardOptions ? {serviceWorkers: 'block'} : {}),
+                    ...(opts.storageStatePath
+                        ? {storageState: path.resolve(opts.storageStatePath)}
+                        : {}),
+                    ...(this.videoDir ? {recordVideo: {dir: this.videoDir, size: viewport}} : {}),
+                },
             },
-            network,
-        });
+            network: {
+                ...(this.runtimeOptions.blockedOrigins
+                    ? {blockedOrigins: this.runtimeOptions.blockedOrigins}
+                    : {}),
+                ...(this.policy.networkAllowedOrigins
+                    ? {allowedOrigins: this.policy.networkAllowedOrigins}
+                    : {}),
+            },
+        };
+        const file = path.join(this.outputDir, 'config.json');
+        fs.writeFileSync(file, JSON.stringify(config), {mode: PRIVATE_FILE_MODE});
+        await this.client.start(
+            process.execPath,
+            [
+                path.resolve(require.resolve('@playwright/mcp/package.json'), '../cli.js'),
+                '--browser',
+                'chromium',
+                '--config',
+                file,
+            ],
+            {cwd: this.outputDir},
+        );
         this.lifecycle.assertStarting();
+        assertDriverBrowserInstalled();
         await this.contextGuard.install();
         this.lifecycle.assertStarting();
         if (this.policy.guardOptions) {
-            const result = await this.client.runProgram(
-                requestGuardScript(this.policy.guardOptions),
-            );
+            const result = await this.client.callTool('browser_run_code', {
+                code: requestGuardScript(this.policy.guardOptions),
+            });
             if (!REQUEST_GUARD_READY_RESULT_PATTERN.test(extractText(result as McpResult))) {
                 throw new Error(READ_ONLY_REQUEST_GUARD_WAS_NOT_INSTALLED);
             }
         }
         await this.captureMediaClock();
         this.lifecycle.assertStarting();
-        this.tools = driverTools();
+        const available = (await this.client.listTools()) as {
+            tools: Array<{
+                name: string;
+                description?: string;
+                inputSchema: Record<string, unknown>;
+            }>;
+        };
+        this.tools = available.tools;
         this.validators.clear();
-        const ajv = new Ajv2020({strict: false, allErrors: true, validateFormats: false});
+        const ajv = new Ajv2020({strict: false, allErrors: true});
         for (const tool of this.tools) {
             this.validators.set(tool.name, ajv.compile(tool.inputSchema));
         }
@@ -891,7 +926,9 @@ export class BrowserRuntime {
     }
     private async runObservationCode(code: string): Promise<unknown> {
         await this.contextGuard.check();
-        const result = (await this.client.runProgram(observerScript(code))) as McpResult;
+        const result = (await this.client.callTool('browser_run_code', {
+            code: observerScript(code),
+        })) as McpResult;
         const payload = MCP_RESULT_LINE_PATTERN.exec(extractText(result))?.[1];
         if (!result || result.isError || !payload) {
             throw new Error(BROWSER_OBSERVATION_UNAVAILABLE);
@@ -900,7 +937,7 @@ export class BrowserRuntime {
         return (typeof decoded === 'string' ? JSON.parse(decoded) : decoded).value;
     }
     private internal(code: string): Promise<McpResult> {
-        return this.client.runProgram(code) as Promise<McpResult>;
+        return this.client.callTool('browser_run_code', {code}) as Promise<McpResult>;
     }
 
     private async stopBrowser(): Promise<void> {
@@ -948,7 +985,7 @@ export class BrowserRuntime {
             failures.push(error);
         }
         try {
-            await this.stopDriver();
+            await this.stopMcp();
         } catch (error) {
             failures.push(error);
         }
@@ -1090,7 +1127,11 @@ export class BrowserRuntime {
             snapshot,
             args,
             async (code, timeoutMs) =>
-                (await this.client.runProgram(code, timeoutMs ?? DEFAULT_TIMEOUT)) as McpResult,
+                (await this.client.callTool(
+                    'browser_run_code',
+                    {code},
+                    timeoutMs ?? DEFAULT_TIMEOUT,
+                )) as McpResult,
         );
         if (name === 'browser_type' && ref) {
             await this.resolveInputRef(ref);
@@ -1232,7 +1273,7 @@ export class BrowserRuntime {
                 const url = extractUrlFromSnapshot(raw);
                 this.policy.assertUrl(url, 'act');
                 this.verifyApplicationUrl(url);
-                // The driver cannot inspect identity while a native chooser is pending.
+                // MCP cannot inspect identity while a native chooser is pending.
                 // Cancel without selecting a file, then perform every normal check.
                 const cancelled = (await this.client.callTool(
                     'browser_file_upload',
@@ -1256,7 +1297,8 @@ export class BrowserRuntime {
             const ui = filterTopmostDialog(raw, modalRefs);
             const snapshot = await addControlHints(
                 ui.snapshot,
-                async (code) => (await this.client.runProgram(code)) as McpResult,
+                async (code) =>
+                    (await this.client.callTool('browser_run_code', {code})) as McpResult,
             );
             this.dialogs.verify(snapshotPage(raw).page);
             return {
@@ -1277,9 +1319,9 @@ export class BrowserRuntime {
         let modalRefs: string[] = [];
         if (refs.length) {
             const result = extractText(
-                (await this.client.runProgram(
-                    driverScript('read-modal-dialogs', {refs: refs}),
-                )) as McpResult,
+                (await this.client.callTool('browser_run_code', {
+                    code: driverScript('read-modal-dialogs', {refs: refs}),
+                })) as McpResult,
             );
             const payload = MCP_RESULT_BLOCK_PATTERN.exec(result)?.[1];
             const parsed: unknown = JSON.parse(payload ?? '{}');
@@ -1484,8 +1526,9 @@ export class BrowserRuntime {
                 'browser_click',
                 async () =>
                     backgroundClickResult(
-                        (await this.client.runProgram(
-                            backgroundClickCode(target, candidates),
+                        (await this.client.callTool(
+                            'browser_run_code',
+                            {code: backgroundClickCode(target, candidates)},
                             DEFAULT_TIMEOUT,
                         )) as McpResult,
                         candidates,
@@ -1612,12 +1655,12 @@ export class BrowserRuntime {
         }
     }
 
-    private async stopDriver(): Promise<void> {
+    private async stopMcp(): Promise<void> {
         try {
             await this.client.stop();
-            this.driverStopped = true;
+            this.mcpStopped = true;
         } finally {
-            this.driverStopped = this.client.isStopped?.() ?? this.driverStopped;
+            this.mcpStopped = this.client.isStopped?.() ?? this.mcpStopped;
         }
     }
 
@@ -1636,12 +1679,12 @@ export class BrowserRuntime {
             'interaction',
             'browser_fill_generated_password',
             () =>
-                this.client.runProgram(
-                    driverScript('fill-generated-password', {
+                this.client.callTool('browser_run_code', {
+                    code: driverScript('fill-generated-password', {
                         ref: String(args.ref),
                         generatedPassword: password,
                     }),
-                ),
+                }),
             target,
         )) as McpResult;
         if (!result || result.isError) {
@@ -1685,7 +1728,9 @@ export class BrowserRuntime {
         };
         await this.track('interaction', 'browser_scroll_to', async () => {
             const result = (await this.client
-                .runProgram(revealTargetCode(evidence.ref, allowedBlockerLabels))
+                .callTool('browser_run_code', {
+                    code: revealTargetCode(evidence.ref, allowedBlockerLabels),
+                })
                 .catch((error) => {
                     this.evidenceFailures.record(diagnosticContext, {
                         visible: false,
@@ -1733,9 +1778,9 @@ export class BrowserRuntime {
         }
         const finish = this.beginMediaActivity('interaction', 'browser_click', target);
         try {
-            const result = (await this.client.runProgram(
-                driverScript('activate-checkable-control', {ref: ref}),
-            )) as McpResult;
+            const result = (await this.client.callTool('browser_run_code', {
+                code: driverScript('activate-checkable-control', {ref: ref}),
+            })) as McpResult;
             const payload = MCP_ANYWHERE_RESULT_BLOCK_PATTERN.exec(extractText(result))?.[1];
             const value: unknown = JSON.parse(payload ?? 'null');
             if (value === false) {
@@ -1831,9 +1876,9 @@ export class BrowserRuntime {
             return {};
         }
         try {
-            const result = (await this.client.runProgram(
-                actionTargetCode(ref, Boolean(this.videoDir && this.mediaActivityObserver)),
-            )) as McpResult;
+            const result = (await this.client.callTool('browser_run_code', {
+                code: actionTargetCode(ref, Boolean(this.videoDir && this.mediaActivityObserver)),
+            })) as McpResult;
             return decodePreparedActionTarget(result, ref, this.videoDir);
         } catch {
             // A failed observation proves neither invisibility nor successful media capture.
@@ -1854,13 +1899,13 @@ export class BrowserRuntime {
             'interaction',
             'browser_type',
             async () => {
-                const result = (await this.client.runProgram(
-                    driverScript('replace-input-text', {
+                const result = (await this.client.callTool('browser_run_code', {
+                    code: driverScript('replace-input-text', {
                         ref: ref,
                         text: String(args.text),
                         submit: args.submit === true,
                     }),
-                )) as McpResult;
+                })) as McpResult;
                 const text = extractText(result);
                 if (NOT_EDITABLE_RESULT_PATTERN.test(text)) {
                     await this.getSnapshot();

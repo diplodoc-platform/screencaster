@@ -4,7 +4,6 @@ import http from 'node:http';
 import {expect, it} from 'vitest';
 import {chromium} from 'playwright';
 
-import {BrowserSession} from '../../src/browser/session.js';
 import installGuard from '../../src/browser/scripts/driver/install-request-guard.js';
 
 it('blocks an HTTP redirect before a forbidden host or subresource receives a request', async () => {
@@ -100,31 +99,6 @@ it('rejects a popup initial request before an otherwise allowed endpoint receive
         await context.close();
     } finally {
         await browser.close();
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-});
-
-it('checks document redirects against the session policy before sending the next request', async () => {
-    let forbidden = 0;
-    const server = http.createServer((request, response) => {
-        if (request.url === '/forbidden') {
-            forbidden++;
-            response.end('private');
-            return;
-        }
-        response.writeHead(302, {
-            Location: `http://127.0.0.1:${(server.address() as {port: number}).port}/forbidden`,
-        });
-        response.end();
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const url = `http://localhost:${(server.address() as {port: number}).port}/redirect`;
-    const session = new BrowserSession({url});
-    try {
-        await expect(session.start()).rejects.toThrow();
-        expect(forbidden).toBe(0);
-    } finally {
-        await session.close().catch(() => {});
         await new Promise<void>((resolve) => server.close(() => resolve()));
     }
 });

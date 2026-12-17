@@ -1,6 +1,5 @@
 import type {ScriptPage} from '../types.js';
 
-import {targetLocator as locateRef} from '../target-locator.js';
 import {
     NATIVE_CONTROL_COULD_NOT_RECEIVE_KEYBOARD_FOCUS,
     NATIVE_CONTROL_IS_DISABLED,
@@ -8,7 +7,7 @@ import {
 } from '../messages.js';
 export type Input = {ref: string};
 export default async function script(page: ScriptPage, input: Input) {
-    const control = locateRef(page, input.ref);
+    const control = page.locator('aria-ref=' + input.ref);
     const info = await control.evaluate((el) => ({
         native: el.tagName === 'INPUT',
         type: (el as HTMLInputElement).type,

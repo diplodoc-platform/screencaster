@@ -3,7 +3,6 @@ import type {CaptureLocator} from '../../capture/screenshot.js';
 import type {PreparedScreenshotCapturePolicy} from '../../capture/capture-policy.js';
 import type PrepareScreenshotPrivacy from '../dom/prepare-screenshot-privacy.js';
 
-import {targetLocator as locateRef} from '../target-locator.js';
 import {SCREENSHOT_REQUIRES_VISIBLE_BOUNDS} from '../messages.js';
 import {
     CAPTURE_READINESS_POLL_MS,
@@ -32,7 +31,7 @@ export type Input = {
 
 function locator(page: ScriptPage, spec: CaptureLocator) {
     return 'ref' in spec
-        ? locateRef(page, spec.ref)
+        ? page.locator('aria-ref=' + spec.ref)
         : page.getByRole(spec.role, {name: spec.name, exact: true});
 }
 
@@ -97,7 +96,7 @@ export default async function script(page: ScriptPage, args: Input) {
     );
     const privacyInput = {token: input.privacyToken, policy: input.policy};
     try {
-        const targetLocator = input.ref ? locateRef(page, input.ref) : undefined;
+        const targetLocator = input.ref ? page.locator('aria-ref=' + input.ref) : undefined;
         if (targetLocator && (await targetLocator.count()) !== 1) {
             throw new Error(SCREENSHOT_REQUIRES_VISIBLE_BOUNDS);
         }

@@ -11,5 +11,4 @@ export type ScriptContext = BrowserContext & {
 export type ScriptPage = Omit<Page, 'context'> & {
     context(): ScriptContext;
     __docsMediaClock?: boolean;
-    __docsResolveRef?: (ref: string) => string;
 };
