@@ -3,7 +3,6 @@ import type IsStableBackgroundTargetProgram from '../dom/is-stable-background-ta
 import type {CDPSession, ElementHandle} from 'playwright';
 import type {ScriptPage} from '../types.js';
 
-import {targetLocator as locateRef} from '../target-locator.js';
 import exactHitSource from '../dom/exact-background-hit.js?script';
 import {BACKGROUND_CLICK_TIMEOUT_MS, BACKGROUND_INSPECTION_TIMEOUT_MS} from '../config.js';
 import observeSource from '../dom/inspect-background-surface.js?script';
@@ -16,7 +15,7 @@ export type Input = {
     structuralRoles: string[];
 };
 export default async function script(page: ScriptPage, input: Input) {
-    const target = locateRef(page, input.ref);
+    const target = page.locator('aria-ref=' + input.ref);
     const candidateRefs = input.candidateRefs;
     const refused = (reason: string) => ({state: 'refused', reason});
     if ((await target.count()) !== 1) {
@@ -162,7 +161,7 @@ export default async function script(page: ScriptPage, input: Input) {
         ancestor: boolean,
     ) => {
         if (ancestor && expired()) return null;
-        const locator = locateRef(page, ref);
+        const locator = page.locator('aria-ref=' + ref);
         if ((await locator.count()) !== 1) return null;
         const candidate = await locator.elementHandle();
         if (!candidate) return null;

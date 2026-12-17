@@ -4,7 +4,6 @@ import type MeasureScrollPositionProgram from '../dom/measure-scroll-position.js
 import type ObserveIntersectionProgram from '../dom/observe-intersection.js';
 import type {ScriptPage} from '../types.js';
 
-import {targetLocator as locateRef} from '../target-locator.js';
 import {MAX_GEOMETRY_MAGNITUDE} from '../config.js';
 import domSource1 from '../dom/observe-target-visibility.js?script';
 import domSource2 from '../dom/observe-full-intersection.js?script';
@@ -13,7 +12,7 @@ import domSource4 from '../dom/observe-intersection.js?script';
 export type Input = {ref: string; allowedBlockerLabels: string[]};
 export default async function script(page: ScriptPage, input: Input) {
     const pageUrl = page.url();
-    const target = locateRef(page, input.ref);
+    const target = page.locator('aria-ref=' + input.ref);
     const targetCount = await target.count();
     const failure = (reason: string, observations = {}) => ({
         visible: false,

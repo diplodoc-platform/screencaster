@@ -7,7 +7,7 @@ import {DialogState} from '../../../src/browser/dialog-state.js';
 import {DispatchState} from '../../../src/browser/dispatch-state.js';
 import {BrowserRuntime} from '../../../src/browser/runtime.js';
 import {BrowserPolicy} from '../../../src/browser/policy.js';
-import {BrowserDriver} from '../../../src/browser/driver.js';
+import {McpStdioClient} from '../../../src/transport/mcp/client.js';
 import {BrowserContextLostError} from '../../../src/browser/errors/browser-context-lost-error.js';
 import {BrowserContextGuard} from '../../../src/browser/browser-context-guard.js';
 import {BrowserSession} from '../../../src/browser/session.js';
@@ -81,9 +81,9 @@ it('joins cancellation during initialization and never publishes a ready runtime
     const started = new Promise<void>((resolve) => {
         release = resolve;
     });
-    vi.spyOn(BrowserDriver.prototype, 'start').mockImplementation(() => started);
-    const stop = vi.spyOn(BrowserDriver.prototype, 'stop').mockResolvedValue();
-    const call = vi.spyOn(BrowserDriver.prototype, 'callTool');
+    vi.spyOn(McpStdioClient.prototype, 'start').mockImplementation(() => started);
+    const stop = vi.spyOn(McpStdioClient.prototype, 'stop').mockResolvedValue();
+    const call = vi.spyOn(McpStdioClient.prototype, 'callTool');
     const runtime = new BrowserRuntime({policy: new BrowserPolicy([])});
     const starting = runtime.start();
     const rejection = expect(starting).rejects.toThrow('interrupted');
@@ -108,8 +108,8 @@ it('joins cancellation during initialization and never publishes a ready runtime
 });
 
 it('makes detected context replacement terminal and does not retry the failed mutation', async () => {
-    const client = new BrowserDriver();
-    const call = vi.spyOn(client, 'runProgram');
+    const client = new McpStdioClient();
+    const call = vi.spyOn(client, 'callTool');
     const result = (value: string) => ({
         content: [{type: 'text', text: `### Result\n"CONTEXT_GUARD_${value}"\n`}],
     });
@@ -128,7 +128,7 @@ it('makes detected context replacement terminal and does not retry the failed mu
 it('preserves an in-flight dispatch receipt delivered after cancellation stops the transport', async () => {
     vi.spyOn(BrowserRuntime.prototype, 'start').mockResolvedValue();
     vi.spyOn(BrowserRuntime.prototype, 'goto').mockResolvedValue();
-    vi.spyOn(BrowserDriver.prototype, 'stop').mockResolvedValue();
+    vi.spyOn(McpStdioClient.prototype, 'stop').mockResolvedValue();
     let deliver: ((activity?: MediaActivity) => void) | undefined;
     vi.spyOn(BrowserRuntime.prototype, 'setMediaActivityObserver').mockImplementation(
         (observer) => {

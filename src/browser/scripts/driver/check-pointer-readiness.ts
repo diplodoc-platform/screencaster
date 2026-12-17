@@ -1,7 +1,6 @@
 import type InspectPointerObstructionProgram from '../dom/inspect-pointer-obstruction.js';
 import type {ScriptPage} from '../types.js';
 
-import {targetLocator as locateRef} from '../target-locator.js';
 import domSource1 from '../dom/inspect-pointer-obstruction.js?script';
 import {POINTER_READINESS_TIMEOUT_MS} from '../config.js';
 export type Input = {
@@ -11,7 +10,7 @@ export type Input = {
     labels: string[];
 };
 export default async function script(page: ScriptPage, input: Input) {
-    const target = locateRef(page, input.ref);
+    const target = page.locator('aria-ref=' + input.ref);
     if ((await target.count()) !== 1) {
         return {state: 'defer'};
     }

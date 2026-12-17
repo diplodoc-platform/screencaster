@@ -16,7 +16,7 @@ import {editVideo} from '../../src/media/export/editorial.js';
 import {exportClip} from '../../src/media/export/clips.js';
 import {readFrames, sha256} from '../../src/media/recording/recording.js';
 import {ffmpeg} from '../../src/media/recording/process.js';
-import {BrowserDriver} from '../../src/browser/driver.js';
+import {McpStdioClient} from '../../src/transport/mcp/client.js';
 import {BrowserContextGuard} from '../../src/browser/browser-context-guard.js';
 import {BrowserPolicy} from '../../src/browser/policy.js';
 
@@ -569,10 +569,10 @@ it('produces highlighted PNG and video from launch config without per-call flags
 
 it('retains an unknown receipt and blocks another interaction until explicit resolution', async () => {
     const run = await CaptureRun.create({url, directory: path.join(directory, 'unknown')});
-    const original = BrowserDriver.prototype.callTool;
+    const original = McpStdioClient.prototype.callTool;
     let dispatches = 0;
-    const spy = vi.spyOn(BrowserDriver.prototype, 'callTool').mockImplementation(async function (
-        this: BrowserDriver,
+    const spy = vi.spyOn(McpStdioClient.prototype, 'callTool').mockImplementation(async function (
+        this: McpStdioClient,
         name,
         args,
         timeout,
@@ -709,10 +709,10 @@ it('still closes the owned browser when the final context observation fails', as
         directory: path.join(directory, 'close-failure'),
         video: true,
     });
-    const original = BrowserDriver.prototype.callTool;
+    const original = McpStdioClient.prototype.callTool;
     let closeCalls = 0;
-    const calls = vi.spyOn(BrowserDriver.prototype, 'callTool').mockImplementation(function (
-        this: BrowserDriver,
+    const calls = vi.spyOn(McpStdioClient.prototype, 'callTool').mockImplementation(function (
+        this: McpStdioClient,
         name,
         args,
         timeout,

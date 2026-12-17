@@ -1,17 +1,15 @@
 import type {ScriptPage} from '../types.js';
 
-import {
-    MEDIA_CLOCK_BOUNDARY_MS,
-    MEDIA_CLOCK_MARKER_DURATION_MS,
-    VIDEO_STABLE_INTERVAL_MS,
-} from '../config.js';
+import {MEDIA_CLOCK_MARKER_DURATION_MS, VIDEO_STABLE_INTERVAL_MS} from '../config.js';
 export type Input = {final: boolean; markerId: string};
 export default async function script(page: ScriptPage, input: Input) {
     const video = page.video();
     if (!video || (!input.final && page.__docsMediaClock)) {
         return null;
     }
-    await page.waitForTimeout(input.final ? VIDEO_STABLE_INTERVAL_MS : MEDIA_CLOCK_BOUNDARY_MS);
+    if (input.final) {
+        await page.waitForTimeout(VIDEO_STABLE_INTERVAL_MS);
+    }
     const id = 'docs-media-clock-' + input.markerId;
     await page.evaluate((id) => {
         const element = document.createElement('div');
@@ -30,7 +28,6 @@ export default async function script(page: ScriptPage, input: Input) {
         }, id);
         endMs = Date.now();
     }
-    if (input.final) await page.waitForTimeout(MEDIA_CLOCK_BOUNDARY_MS);
     page.__docsMediaClock = true;
     return JSON.stringify({recording: await video.path(), startMs, endMs});
 }

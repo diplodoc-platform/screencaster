@@ -136,7 +136,7 @@ export default async function script(page: ScriptPage, input: Input) {
                     await route.fulfill({response});
                 }
             } else {
-                // Preserve the driver's other routes for the legacy read-only guard.
+                // Preserve MCP's other routes for the legacy read-only guard.
                 phase = 'fallback';
                 await route.fallback();
             }

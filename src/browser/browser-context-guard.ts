@@ -1,4 +1,4 @@
-import type {BrowserDriver} from './driver.js';
+import type {McpStdioClient} from '../transport/mcp/client.js';
 import type {McpResult} from '../transport/mcp/types.js';
 
 import {randomUUID} from 'node:crypto';
@@ -20,20 +20,20 @@ export class BrowserContextGuard {
     private id: string | undefined;
     private lost = false;
 
-    private readonly client: BrowserDriver;
+    private readonly client: McpStdioClient;
 
     private readonly onLost?: () => void;
 
-    constructor(client: BrowserDriver, onLost?: () => void) {
+    constructor(client: McpStdioClient, onLost?: () => void) {
         this.onLost = onLost;
         this.client = client;
     }
 
     async install(): Promise<void> {
         const id = randomUUID();
-        const result = (await this.client.runProgram(
-            driverScript('install-context-guard', {id: id}),
-        )) as McpResult;
+        const result = (await this.client.callTool('browser_run_code', {
+            code: driverScript('install-context-guard', {id: id}),
+        })) as McpResult;
         if (
             !result ||
             result.isError ||
@@ -59,20 +59,18 @@ export class BrowserContextGuard {
         for (let attempt = 0; attempt < CONTEXT_CHECK_ATTEMPTS; attempt++) {
             let state: string | undefined;
             try {
-                const result = (await this.client.runProgram(
-                    driverScript('check-context-guard', {id: this.id}),
+                const result = (await this.client.callTool(
+                    'browser_run_code',
+                    {
+                        code: driverScript('check-context-guard', {id: this.id}),
+                    },
                     GUARD_TIMEOUT_MS,
                 )) as McpResult;
                 state =
                     result && !result.isError
                         ? GUARD_STATE_PATTERN.exec(extractText(result))?.[1]
                         : undefined;
-            } catch (error) {
-                if (error instanceof BrowserContextLostError) {
-                    this.lost = true;
-                    this.onLost?.();
-                    throw error;
-                }
+            } catch {
                 // Context teardown may still be settling. Only this read-only probe is retried.
             }
             if (state === 'LOST') {

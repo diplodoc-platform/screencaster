@@ -1,7 +1,7 @@
 # Browser execution
 
-`BrowserSession` owns policy and action outcomes; `BrowserRuntime` owns the local
-Playwright driver and the browser-context lifecycle. `capture/` handles PNG output;
+`BrowserSession` owns policy and action outcomes; `BrowserRuntime` owns the MCP
+process and the browser-context lifecycle. `capture/` handles PNG output;
 `interaction/` handles target evidence and interaction preflight; `recording/`
 bridges the browser clock to the media journal. `scripts/` contains typed programs
 for the driver VM and the DOM realm.
@@ -31,8 +31,8 @@ Driver scripts may use the driver-side clock. Page clocks are untrusted.
 
 Use the browser's original PNG bytes for artifacts; image content returned by MCP
 is a resized preview. Always close the owned context and process, including after
-final evidence collection fails. Install Chromium explicitly for the package's direct
-Playwright dependency. Startup checks the binary without installing software.
+final evidence collection fails. Match the installed browser to the MCP driver's
+Playwright version, which can differ from the package's direct Playwright version.
 
 Screenshot privacy is host-owned. Gate native screenshot forwarding whenever a
 screenshot policy is configured; the model uses the checked capture path. Ready

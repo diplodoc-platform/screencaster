@@ -128,11 +128,4 @@ export const USE_POLICY_CHECKED_SCREENSHOT =
 export const REDACTION_REQUIRES_NETWORK_GUARD =
     'DOM redaction requires a host-reviewed read-only network guard before changing page presentation';
 export const BROWSER_INSTALL_REQUIRED =
-    'Chromium is unavailable. Run npx playwright install chromium before capture.';
-export const BROWSER_DRIVER_START_FAILED = 'Unable to start the isolated Chromium session';
-export const BROWSER_DRIVER_ACTION_FAILED = 'The browser operation failed';
-export const BROWSER_DRIVER_TIMEOUT = 'The browser operation timed out';
-export const BROWSER_DRIVER_TARGET_CHANGED =
-    'The observed target belongs to another page or is no longer available';
-export const BROWSER_DRIVER_SNAPSHOT_UNSUPPORTED =
-    'This Playwright version cannot provide addressable page snapshots';
+    'Chromium is unavailable. Install Chromium for the Playwright version used by @playwright/mcp.';
