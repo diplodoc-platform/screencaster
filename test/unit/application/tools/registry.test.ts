@@ -10,6 +10,7 @@ import {stringify} from 'yaml';
 import {collectExtensions} from '../../../../src/application/tools/extensions.js';
 import {ToolRegistry} from '../../../../src/application/tools/registry.js';
 import {CommandSession, hash} from '../../../../src/application/tools/command-session.js';
+import {httpSchema} from '../../../../src/application/tools/command-transport.js';
 
 const schema = {
     type: 'object',
@@ -125,6 +126,22 @@ it('limits child output, hides secrets, and stops on timeout', async () => {
     }
 });
 
+it('rejects malformed command URLs and non-origin grants without throwing during validation', () => {
+    const url = 'https://example.test/state';
+    const valid = {method: 'POST', url, postReadUrl: url, allowedOrigins: ['https://example.test']};
+    expect(httpSchema.safeParse(valid).success).toBe(true);
+    for (const invalid of [
+        {url: 'https:example.test'},
+        {url: 'file:///local'},
+        {postReadUrl: 'not a URL'},
+        {allowedOrigins: ['https://[']},
+        {allowedOrigins: ['https://example.test/path']},
+        {allowedOrigins: ['ftp://example.test']},
+    ]) {
+        expect(httpSchema.safeParse({...valid, ...invalid}).success).toBe(false);
+    }
+});
+
 it('requires a fixed allowed origin and prevents redirects and credential echoes', async () => {
     const fetch = vi
         .spyOn(globalThis, 'fetch')
@@ -188,6 +205,24 @@ it('gives custom tools guarded capabilities and cleans up factories on failure',
     await fs.unlink(path.join(root, 'closed'));
     await expect(collectExtensions([source, {module: './missing.mjs'}], context)).rejects.toThrow();
     expect(await fs.readFile(path.join(root, 'closed'), 'utf8')).toBe('ok');
+});
+
+it('preserves UTF-16 key ordering for persisted operation IDs', async () => {
+    const manifest = hash('key-order');
+    const session = new CommandSession(root, manifest);
+    const keys = {'\uE000': 5, '\u{10000}': 4, ä: 3, a: 2, Z: 1};
+    const apply = vi.fn(async () => 'confirmed');
+    await session.execute('test', 1, {nested: keys}, apply);
+    const journal = JSON.parse(
+        await fs.readFile(path.join(root, 'commands-' + manifest + '.json'), 'utf8'),
+    );
+    // The surrogate pair for U+10000 sorts before U+E000 by its first code unit.
+    const canonical = '["test",1,{"nested":{"Z":1,"a":2,"ä":3,"\u{10000}":4,"\uE000":5}}]';
+    expect(journal.operations[0].id).toBe(hash(canonical));
+    const recovered = new CommandSession(root, manifest);
+    const reversed = Object.fromEntries(Object.entries(keys).reverse());
+    await recovered.execute('test', 1, {nested: reversed}, apply);
+    expect(apply).toHaveBeenCalledTimes(1);
 });
 
 it('persists intent before dispatch, reuses confirmed results and refuses uncertain retries', async () => {
