@@ -5,19 +5,61 @@ routes, service-specific policies and authorization for test writes. Model-facin
 arguments cannot supply these capabilities. `ServerOptions.policyFactory`,
 `authentication` and `screenshotPolicy` are trusted host configuration.
 
-TTS can also be configured in the same private JSON with `tts: {module, options}`
-for custom factories, or `tts: {provider: "speechkit", options}` for the built-in provider.
-The factory exports `createTts(options, {baseDirectory})`; it returns a `TtsProvider`.
-The built-in `tts: {provider: "speechkit", options}` accepts API keys, ready
-IAM tokens, authorized-key JSON or a PEM plus service-account/key IDs. Secret
-sources support literal/env/private-file values. Service-account modes obtain
-and refresh IAM tokens. Choose one TTS source: this factory or `providers.tts`.
-`outputs.narration` enables automatic narrated video at finish from successful
-plan steps. See the configuration reference for every option and source form.
+## V2 batch adapters
 
-See the [complete launch configuration reference](../README.md#launch-configuration)
-for the full sample, every JSON field, accepted values, defaults, and conflicts.
-The same reference is packaged for agents through the `configuration` help topic.
+Use a private v2 file with `screencaster --config run.config.json`. See the
+[launch reference](../README.md#launch-configuration) for the canonical
+example, editor schema and migration table. The runner resolves module paths
+relative to the config. Choose `adapters.agent.provider` explicitly and sign
+in to the corresponding local CLI. The host remains responsible for target
+credentials, service permissions and any manual challenge window.
+
+Per-capability ES modules receive `(options, context)`. For authentication,
+browser policy, screenshot policy, loaders and TTS, the context includes
+`baseDirectory`, `targetUrl`, `signal` and a copy of the run's `env`.
+Read named secrets from that copy and keep them out of provider results.
+The runner invokes an optional `close()` on returned capabilities in reverse
+order. It also cleans up initialized capabilities if preparation fails.
+
+| Field under `adapters`             | Export                   | Return value                                                                                                                               |
+| ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `authentication`                   | `createAuthentication`   | Origin-bound `HostAuthenticator` described below. For prepared state choose `provider: "storage-state"` instead.                           |
+| `browserPolicy`                    | `createBrowserPolicy`    | A `BrowserPolicy` instance. Omit `policy.browser`.                                                                                         |
+| `screenshotPolicy`                 | `createScreenshotPolicy` | A validated screenshot policy. Omit `capture.screenshots`.                                                                                 |
+| `instructionLoader`, `skillLoader` | `createLoader`           | A function taking `{url, signal}` and returning `{content, contentType?}` or `{location}` for one hop. The reader checks redirect origins. |
+| `tts`                              | `createTts`              | A `TtsProvider`. Alternatively use built-in `provider: "speechkit"` with exactly one credential mode.                                      |
+| `tools[]`                          | `createTools`            | A version 1 tool provider. This factory receives `{baseDirectory, signal}` as its context.                                                 |
+
+A tool provider returns `{version: 1, tools, close?}`. Give each tool a unique
+`name`, `description`, `phase: "capture"`, an object `inputSchema` with
+`additionalProperties: false`, an `effect` (`read`, `capture` or `interact`)
+and a `handler`. Use the supplied capabilities for checked interaction or
+capture. Add the tool to `actions.allow` **alongside** all required built-ins.
+Names start with a letter and use up to 64 ASCII letters, digits, underscores
+or hyphens. The provider limit is 128 tools.
+
+The `commands` provider accepts `options.inline` or `options.file` for a
+version 1 manifest (`tools` array, up to 1 MiB, JSON or YAML files).
+A read tool uses the same metadata plus `effect: "read"`, a nonempty
+`resultFields` list, an optional `timeoutMs` (default 15000, maximum 120000)
+and either `exec` or `http`. Keep commands and destinations fixed in trusted
+configuration.
+
+- `exec` accepts `executable`, optional `args`, `stdin` and `env`. Bind
+  argument values with `{"arg":"field"}` and environment entries with
+  `{"env":"NAME"}`. Relative executable paths use the manifest directory.
+- `http` requires `method` (`GET`, `HEAD` or `POST`), `url` and
+  `allowedOrigins`. Optional `headers`, `query` and `body` describe inputs.
+  A read-only POST needs a matching `postReadUrl` grant.
+- The autonomous runner does not grant command mutations. A host that
+  separately authorizes them must supply ownership checks and cleanup.
+
+For v2, `runtime.envFile` explicitly selects the dotenv file. Existing process
+values take precedence. Configure `outputs.video` for automatic recording and
+export. It conflicts with `capture.video: false` and DOM redaction.
+`outputs.narration` requires both `outputs.video` and `adapters.tts`.
+
+## V1 stdio hosts
 
 The CLI collects launch settings in a version 1 JSON file; `envFile: ".env"`
 loads private environment values before calling host factories. Copy `.env.example`
@@ -72,15 +114,14 @@ by a reading endpoint or navigation declaration.
 
 ## Host authentication
 
-The main `run.config.example.json` explicitly includes `authentication.module`
-and login/password env references. Its `./host/authentication.js` path is a
-placeholder for a trusted service-specific implementation; no login module at
-that path is bundled. The host resolves the supplied env references from the
-process environment loaded by `envFile`. Custom options are passed unchanged.
-For a prepared session, replace `authentication` with `storageState`.
-Never configure both authentication sources. See the configuration reference
-for all sample option conventions and the separate SpeechKit service-account
-fields; browser credentials and TTS credentials are independent.
+The canonical sample sets `adapters.authentication.module` to
+`./host/authentication.js` as a placeholder. Supply a trusted module for your
+site and resolve its login/password references from `context.env`. A v1 host
+uses top-level `authentication.module` and reads process environment values.
+The package passes custom options unchanged. For a prepared session replace
+the whole v2 authentication descriptor with the `storage-state` provider,
+or use top-level `storageState` instead of `authentication` in v1.
+Keep browser credentials and speech credentials separate.
 
 A `HostAuthenticator` declares exact `allowedOrigins` and an `authenticate`
 callback. `authenticateWithHost({targetUrl, policy, authentication, signal})`
@@ -128,7 +169,7 @@ storage state and a local fixture callback. It makes no external requests and
 prints no state path or credentials. Production hosts must keep their own policy,
 secrets, provider routes, approval evidence and tests.
 
-## Trusted CLI module
+## V1 aggregate provider module
 
 [`providers.ts`](../examples/host-adapters/providers.ts) is a complete host module
 for the synthetic `https://docs.test.example` fixture:

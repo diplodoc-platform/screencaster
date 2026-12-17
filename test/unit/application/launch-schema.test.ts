@@ -6,16 +6,36 @@ import {
     launchConfigJsonSchema,
     launchConfigSchema,
 } from '../../../src/application/launch-schema.js';
+import {parseV2Config} from '../../../src/application/v2/validation.js';
 
 const ajv = new Ajv2020({strict: false, validateFormats: false});
 const validate = ajv.compile(launchConfigJsonSchema);
 
-it('validates the shipped sample and rejects ambiguous TTS credentials in the editor schema', async () => {
+it('validates both launch routes and rejects mixed fields in the shipped editor schema', async () => {
+    const schema = JSON.parse(
+        await fs.readFile(new URL('../../../run.config.schema.json', import.meta.url), 'utf8'),
+    );
+    const editor = ajv.compile(schema);
     const sample = JSON.parse(
         await fs.readFile(new URL('../../../run.config.example.json', import.meta.url), 'utf8'),
     );
-    expect(validate(sample)).toBe(true);
-    expect(launchConfigSchema.safeParse(sample).success).toBe(true);
+    expect(editor(sample)).toBe(true);
+    expect(parseV2Config(sample).version).toBe(2);
+    expect(validate(sample)).toBe(false);
+    expect(editor({version: 1, directory: './runs'})).toBe(true);
+    for (const invalid of [
+        {...sample, version: 3},
+        {...sample, storageState: 'state.json'},
+        {...sample, browser: {url: 'https://example.org'}},
+        {...sample, adapters: {agent: {provider: 'unknown'}}},
+        {version: 1, task: sample.task},
+        {version: 1, unknown: true},
+        {},
+    ])
+        expect(editor(invalid)).toBe(false);
+});
+
+it('rejects ambiguous TTS credentials in the v1 editor schema', () => {
     for (const tts of [
         {provider: 'speechkit', options: {apiKey: 'test', iamToken: 'test'}},
         {provider: 'speechkit', module: 'module.mjs', options: {apiKey: 'test'}},
