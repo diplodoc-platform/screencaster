@@ -15,7 +15,7 @@ const receipt = z
     .object({
         id: z.string().regex(HASH_PATTERN),
         tool: z.string(),
-        owner: z.string().uuid(),
+        owner: z.uuid(),
         state: z.enum(['pending', 'confirmed', 'cleaning', 'cleaned']),
         result: z.string().optional(),
     })
@@ -33,6 +33,12 @@ export type Ownership = {check: Transport; cleanup: Transport; timeoutMs: number
 
 export function hash(value: string) {
     return createHash('sha256').update(value).digest('hex');
+}
+
+// Persisted operation IDs use UTF-16 code unit order across all host locales.
+function compareKeys(left: string, right: string) {
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
 }
 
 // Never store provider options, raw results or arguments in the recovery file.
@@ -67,7 +73,7 @@ export class CommandSession {
                 v && typeof v === 'object' && !Array.isArray(v)
                     ? Object.fromEntries(
                           Object.keys(v)
-                              .sort()
+                              .sort(compareKeys)
                               .map((key) => [key, v[key]]),
                       )
                     : v,
