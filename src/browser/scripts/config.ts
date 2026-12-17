@@ -33,6 +33,3 @@ export const SCREENSHOT_OVERLAY_STYLE =
 export const SCREENSHOT_OUTLINE_COLOR = '#ff4f4f';
 export const SCREENSHOT_OUTLINE_WIDTH_PX = 3;
 export const SCREENSHOT_OUTLINE_RADIUS_PX = 4;
-
-// Keep several unmarked 25 fps frames at both recording boundaries.
-export const MEDIA_CLOCK_BOUNDARY_MS = 200;

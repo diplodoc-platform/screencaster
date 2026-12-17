@@ -1,5 +1,7 @@
 import {z} from 'zod';
 
+import {DEFAULT_VIEWPORT} from './config.js';
+
 // Applied when the owned browser context is created, before its first navigation.
 export const browserPreferencesSchema = z
     .object({
@@ -24,7 +26,13 @@ type BrowserEnvironment = z.infer<typeof browserEnvironmentSchema>;
 // The low-level API includes host state, callbacks and paths. Only copy browser
 // settings into the environment, before an asynchronous authentication step.
 export function prepareBrowserEnvironment(options: BrowserEnvironment) {
-    const {headless, viewport, locale, colorScheme, deviceScaleFactor} = options;
+    const {
+        headless = true,
+        viewport = DEFAULT_VIEWPORT,
+        locale,
+        colorScheme,
+        deviceScaleFactor = 1,
+    } = options;
     const environment = browserEnvironmentSchema.parse({
         headless,
         viewport,

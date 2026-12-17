@@ -44,7 +44,7 @@ and packaged agent instructions.
 Browser code runs in three separate environments:
 
 1. The package process owns policy, transport, artifact registration, and files.
-2. An in-process driver VM receives the owned Playwright page and JSON input.
+2. The MCP driver VM receives the Playwright page and a JSON data argument.
 3. A page or element evaluation runs inside the DOM realm.
 
 Typed programs live in `src/browser/scripts/driver/` and `dom/`. esbuild bundles

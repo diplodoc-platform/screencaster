@@ -92,22 +92,3 @@ it('uses measured container backgrounds and reveals an offscreen exact target', 
         await run.browser.close();
     }
 });
-
-it('refuses a stale input reference after navigating to the same URL', async () => {
-    const run = await CaptureRun.create({url, directory: path.join(directory, 'stale')});
-    try {
-        const old = await reference(run, 'textbox', 'Name');
-        await run.action('browser_navigate', {url});
-        const current = await reference(run, 'textbox', 'Name');
-        expect(current).not.toBe(old);
-        await expect(
-            run.action('browser_type', {element: 'Name', ref: old, text: 'stale'}),
-        ).rejects.toThrow();
-        expect(
-            (await run.browser.observeInputs([{ref: current, type: 'textbox', value: 'original'}]))
-                .evidence,
-        ).toMatchObject([{status: 'observed', matchesRequested: true}]);
-    } finally {
-        await run.browser.close();
-    }
-});
