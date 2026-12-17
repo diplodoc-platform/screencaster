@@ -9,5 +9,3 @@ exclude:
     reason: 'ESM package uses .stylelintrc.cjs.'
   - path: .github/workflows/release.yml
     reason: 'Package publication uses npm Trusted Publishing.'
-  - path: .github/workflows/security.yml
-    reason: 'Enforce the npm audit threshold on every pull request, including stacked branches.'
