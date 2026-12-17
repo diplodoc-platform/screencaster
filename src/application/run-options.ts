@@ -1,17 +1,15 @@
 import {z} from 'zod';
 
-import {browserPreferencesSchema} from '../browser/preferences.js';
+import {browserEnvironmentSchema, browserPreferencesSchema} from '../browser/preferences.js';
 
+const {headless, viewport, deviceScaleFactor} = browserEnvironmentSchema.shape;
 export const browserRunSchema = browserPreferencesSchema
     .extend({
         url: z.string().url(),
         video: z.boolean().optional(),
-        headless: z.boolean().optional(),
-        viewport: z
-            .object({width: z.number().int().positive(), height: z.number().int().positive()})
-            .strict()
-            .optional(),
-        deviceScaleFactor: z.number().positive().optional(),
+        headless,
+        viewport,
+        deviceScaleFactor,
     })
     .strict();
 

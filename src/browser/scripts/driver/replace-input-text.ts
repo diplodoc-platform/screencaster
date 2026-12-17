@@ -5,6 +5,7 @@ import type ReadEditableSelectionProgram from '../dom/read-editable-selection.js
 import type VerifyEditableTextProgram from '../dom/verify-editable-text.js';
 import type {ScriptPage} from '../types.js';
 
+import {targetLocator as locateRef} from '../target-locator.js';
 import {NUMBER_PATTERN, NUMBER_WITH_UNIT_PATTERN} from '../patterns.js';
 import {
     EDITABLE_HOST_IS_UNAVAILABLE,
@@ -17,7 +18,7 @@ import domSource4 from '../dom/verify-editable-text.js?script';
 import {MAX_EDITABLE_SELECTION_ATTEMPTS} from '../config.js';
 export type Input = {ref: string; text: string; submit: boolean};
 export default async function script(page: ScriptPage, args: Input) {
-    const input = page.locator('aria-ref=' + args.ref);
+    const input = locateRef(page, args.ref);
     const info = await input.evaluate(domSource1 as typeof InspectEditableInputProgram, undefined);
     if (!info.editable) {
         return 'not-editable';

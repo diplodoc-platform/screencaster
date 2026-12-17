@@ -48,3 +48,5 @@ export const NATIVE_CHECKABLE_ACTION_PATTERN = /^native-(checkbox|radio)-(checke
 export const ARIA_REF_VALUE_PATTERN = /^[a-zA-Z0-9_-]+$/;
 export const NOT_EDITABLE_RESULT_PATTERN = /^### Result\r?\n"not-editable"(?:\r?\n### |\s*$)/;
 export const FIRST_SNAPSHOT_NODE_PATTERN = /^(\s*)- [\w-]+\b/;
+export const DRIVER_REF_PATTERN = /\[ref=((?:f\d+)?e\d+)\]/g;
+export const DRIVER_TITLE_WHITESPACE = /[\r\n\t]/g;

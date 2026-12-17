@@ -1,4 +1,5 @@
 import type {McpStdioClient} from '../../transport/mcp/client.js';
+import type {BrowserDriver} from '../driver.js';
 import type {McpResult} from '../../transport/mcp/types.js';
 import type {MediaClock} from '../../media/recording/journal.js';
 
@@ -16,14 +17,28 @@ export {VIDEO_STABLE_INTERVAL_MS} from '../config.js';
 
 // Internal recording instrumentation only; never registered as a model tool.
 // Host timestamps deliberately do not read the untrusted page's Date object.
-export async function captureBrowserClock(
+export function captureBrowserClock(
+    client: BrowserDriver,
+    videoDir: string,
+    final: boolean,
+): Promise<MediaClock | undefined>;
+/** @deprecated Legacy clients must be supplied and managed by the host. */
+export function captureBrowserClock(
     client: McpStdioClient,
     videoDir: string,
     final: boolean,
+): Promise<MediaClock | undefined>;
+export async function captureBrowserClock(
+    client: BrowserDriver | McpStdioClient,
+    videoDir: string,
+    final: boolean,
 ): Promise<MediaClock | undefined> {
-    const result = (await client.callTool('browser_run_code', {
-        code: driverScript('capture-media-clock', {final: final, markerId: randomUUID()}),
-    })) as McpResult;
+    const code = driverScript('capture-media-clock', {final, markerId: randomUUID()});
+    const result = (
+        'runProgram' in client
+            ? await client.runProgram(code)
+            : await client.callTool('browser_run_code', {code})
+    ) as McpResult;
     const payload = MCP_RESULT_LINE_PATTERN.exec(extractText(result))?.[1];
     const encoded: unknown = JSON.parse(payload ?? 'null');
     if (encoded === null && !result?.isError) {

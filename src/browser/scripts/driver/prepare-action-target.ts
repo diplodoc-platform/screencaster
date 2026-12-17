@@ -1,6 +1,7 @@
 import type {MediaTarget as JournalMediaTarget} from '../../../media/recording/journal.js';
 import type {ScriptPage} from '../types.js';
 
+import {targetLocator as locateRef} from '../target-locator.js';
 import {
     ACTION_TARGET_DEADLINE_MS,
     ACTION_TARGET_SAMPLE_INTERVAL_MS,
@@ -9,13 +10,13 @@ import {
 } from '../config.js';
 export type Input = {ref: string; measure: boolean};
 export default async function script(page: ScriptPage, input: Input) {
-    // MCP supplies a fresh Node VM with page only. Its own Date is trusted;
+    // The driver supplies a fresh Node VM. Its own Date is trusted;
     // performance is not exposed there, and page clocks are untrusted.
     const now = () => Date.now();
     const deadline = now() + ACTION_TARGET_DEADLINE_MS;
     const remaining = () => Math.max(1, deadline - now());
     const observed: ObservedTarget = {ref: input.ref};
-    const target = page.locator('aria-ref=' + input.ref);
+    const target = locateRef(page, input.ref);
     if ((await target.count()) !== 1) {
         return observed;
     }

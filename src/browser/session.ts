@@ -34,7 +34,7 @@ import {PartialFormFillError} from './errors/partial-form-fill-error.js';
 import {ActionObservationError} from './errors/action-observation-error.js';
 import {NavigationDialogPendingError} from './errors/navigation-dialog-pending-error.js';
 import {BrowserRuntime} from './runtime.js';
-import {browserPreferencesSchema} from './preferences.js';
+import {prepareBrowserEnvironment} from './preferences.js';
 import {authenticateWithHost} from './host-auth.js';
 import {prepareScreenshotCapturePolicy} from './capture/capture-policy.js';
 import {HostAuthenticationChallengeError} from './errors/host-auth-challenge-error.js';
@@ -75,7 +75,7 @@ export class BrowserSession extends BrowserRuntime {
     private latestActivity?: MediaActivity;
 
     constructor(options: BrowserSessionOptions) {
-        browserPreferencesSchema.parse({locale: options.locale, colorScheme: options.colorScheme});
+        const environment = prepareBrowserEnvironment(options);
         const screenshotPolicy = options.screenshotPolicy
             ? prepareScreenshotCapturePolicy(options.screenshotPolicy)
             : undefined;
@@ -96,7 +96,7 @@ export class BrowserSession extends BrowserRuntime {
             deviceScaleFactor: options.deviceScaleFactor,
             screenshotPolicy,
         });
-        this.options = {...options, screenshotPolicy};
+        this.options = {...options, ...environment, screenshotPolicy};
         this.setMediaActivityObserver((activity) => {
             if (!this.recordingActive) {
                 return;
