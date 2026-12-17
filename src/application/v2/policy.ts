@@ -1,5 +1,4 @@
 import type {V2Config} from './schema.js';
-import type {ScreenshotCapturePolicy} from '../../browser/capture/capture-policy.js';
 import type {HostAuthenticator} from '../../browser/host-auth.js';
 
 import path from 'node:path';
@@ -7,7 +6,7 @@ import {lstat, readFile} from 'node:fs/promises';
 
 import {BrowserPolicy, browserPolicySchema, createBrowserPolicy} from '../../browser/policy.js';
 import {exactOrigin} from '../../browser/network-guard-options.js';
-import {prepareScreenshotCapturePolicy} from '../../browser/capture/capture-policy.js';
+import {screenshotCapturePolicySchema} from '../../browser/capture/capture-policy.js';
 
 import {MAX_CONFIG_BYTES} from './config.js';
 import {V2_ERRORS} from './messages.js';
@@ -71,12 +70,8 @@ export function assertTargetAccess(
     }
 }
 
-export function checkCaptureProtection(
-    policy: BrowserPolicy,
-    video: boolean,
-    options?: ScreenshotCapturePolicy,
-) {
-    const prepared = prepareScreenshotCapturePolicy(options);
+export function checkCaptureProtection(policy: BrowserPolicy, video: boolean, options?: unknown) {
+    const prepared = screenshotCapturePolicySchema.parse(options ?? {});
     const redaction = prepared.redaction;
     if (redaction?.hide.length || redaction?.replacements.length) {
         if (video) refused(V2_ERRORS.privacy);

@@ -62,8 +62,9 @@ const authorizedKeySchema = z.object({
 export async function readServiceAccountKey(
     source: z.infer<typeof secretSourceSchema> | undefined,
     baseDirectory: string,
+    env?: NodeJS.ProcessEnv,
 ) {
-    const text = await resolveSecret(source ?? '', baseDirectory);
+    const text = await resolveSecret(source ?? '', baseDirectory, env);
     try {
         return authorizedKeySchema.parse(JSON.parse(text));
     } catch {
