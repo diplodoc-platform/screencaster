@@ -96,6 +96,7 @@ import {
     INVALID_INPUT_REFERENCE_OR_TEXT,
     INVALID_NATIVE_CONTROL_ACTIVATION_RESULT,
     INVALID_SCROLL_TARGET_REFERENCE,
+    MEDIA_CLOCK_UNAVAILABLE,
     PAGE_CHANGED_DURING_INPUT_OBSERVATION,
     PAGE_KEPT_CHANGING_WHILE_INSPECTING_DIALOGS_A_STABLE,
     PREPARED_EXAMPLE_FILE_UPLOAD_FAILED,
@@ -107,11 +108,14 @@ import {
     UNRECOGNIZED_FORM_FILL_INSPECTION_RESULT,
     UPLOAD_CONTROL_DID_NOT_OPEN_A_USABLE_FILE,
     USE_POLICY_CHECKED_SCREENSHOT,
-    VIDEO_WITH_DOM_REDACTION_UNSUPPORTED,
 } from './messages.js';
 import {DEFAULT_VIEWPORT} from './constants.js';
 import {captureScreenshot} from './capture/capture-screenshot.js';
-import {prepareScreenshotCapturePolicy} from './capture/capture-policy.js';
+import {
+    assertRecordingPrivacy,
+    needsRedactionGuard,
+    prepareScreenshotCapturePolicy,
+} from './capture/capture-policy.js';
 import {
     type ScreenshotMetadata,
     type ScreenshotOptions,
@@ -211,6 +215,7 @@ export class BrowserRuntime {
     private readonly observationsFile: string | undefined;
     private observationDiagnostics: Array<Record<string, unknown>> = [];
     private readonly evidenceFailures: EvidenceFailureLog;
+    private initialClock?: MediaClock;
     private mediaClockObserver: ((value?: MediaClock) => void) | undefined;
     private mediaActivityObserver: ((activity?: MediaActivity) => void) | undefined;
     private observations?: BrowserObservations;
@@ -231,12 +236,7 @@ export class BrowserRuntime {
         const screenshotPolicy = options.screenshotPolicy
             ? prepareScreenshotCapturePolicy(options.screenshotPolicy)
             : undefined;
-        if (
-            (screenshotPolicy?.redaction?.replacements.length ||
-                screenshotPolicy?.redaction?.hide.length ||
-                screenshotPolicy?.requireRedaction) &&
-            !options.policy.guardOptions
-        ) {
+        if (needsRedactionGuard(screenshotPolicy) && !options.policy.guardOptions) {
             throw new Error(REDACTION_REQUIRES_NETWORK_GUARD);
         }
         for (const replacement of screenshotPolicy?.redaction?.replacements ?? []) {
@@ -264,13 +264,7 @@ export class BrowserRuntime {
 
     async start(opts: RuntimeStartOptions = {}) {
         const environment = prepareBrowserEnvironment(opts);
-        if (
-            opts.videoDir &&
-            (this.runtimeOptions.screenshotPolicy?.redaction ||
-                this.runtimeOptions.screenshotPolicy?.requireRedaction)
-        ) {
-            throw new Error(VIDEO_WITH_DOM_REDACTION_UNSUPPORTED);
-        }
+        assertRecordingPrivacy(opts.videoDir, this.runtimeOptions.screenshotPolicy);
         this.lifecycle.start(this.client.isStopped());
         this.dialogs.invalidate();
         this.stopPromise = undefined;
@@ -396,23 +390,30 @@ export class BrowserRuntime {
     }
 
     async captureMediaClock(final = false) {
-        if (!this.videoDir || !this.mediaClockObserver) {
-            return;
-        }
-        this.contextGuard.assertKnownContext();
+        if (!this.videoDir || (!final && this.initialClock)) return;
+        await this.contextGuard.check();
         try {
-            await this.contextGuard.check();
             const value = await captureBrowserClock(this.client, this.videoDir, final);
-            if (value) {
-                this.recordedVideoFile = value.recording;
-                this.recordObservationDiagnostic({kind: 'recording-clock', ...value, final});
-                this.mediaClockObserver(value);
-            }
+            if (
+                !value ||
+                (final &&
+                    (!this.initialClock ||
+                        this.initialClock.recording !== value.recording ||
+                        this.initialClock.endMs >= value.startMs))
+            )
+                throw new Error(MEDIA_CLOCK_UNAVAILABLE);
+            if (!final) this.initialClock = {...value};
+            this.recordedVideoFile = value.recording;
+            this.recordObservationDiagnostic({kind: 'recording-clock', ...value, final});
+            this.mediaClockObserver?.(value);
         } catch (error) {
-            this.mediaClockObserver(undefined);
-            if (error instanceof BrowserContextLostError) {
-                throw error;
+            try {
+                this.mediaClockObserver?.(undefined);
+            } catch {
+                // A failed journal callback cannot restore clock coverage.
             }
+            if (error instanceof BrowserContextLostError) throw error;
+            throw new Error(MEDIA_CLOCK_UNAVAILABLE);
         }
     }
 
@@ -824,6 +825,7 @@ export class BrowserRuntime {
         this.targetUrl = opts.targetUrl ?? this.targetUrl;
         this.videoDir = opts.videoDir ? path.resolve(opts.videoDir) : undefined;
         this.recordedVideoFile = undefined;
+        this.initialClock = undefined;
         this.outputDir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'screencaster-browser-'));
         this.outputDir = fs.realpathSync(this.outputDir);
         fs.chmodSync(this.outputDir, PRIVATE_DIRECTORY_MODE);
@@ -923,7 +925,8 @@ export class BrowserRuntime {
                 if (
                     typeof file !== 'string' ||
                     path.dirname(path.resolve(file)) !== this.videoDir ||
-                    path.extname(file) !== '.webm'
+                    path.extname(file) !== '.webm' ||
+                    path.basename(file) !== this.initialClock?.recording
                 ) {
                     throw new Error(RECORDING_IDENTITY_COULD_NOT_BE_CONFIRMED);
                 }

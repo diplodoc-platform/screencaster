@@ -51,10 +51,15 @@ export async function captureBrowserClock(
         !('recording' in value) ||
         typeof value.recording !== 'string' ||
         path.dirname(value.recording) !== videoDir ||
+        path.extname(value.recording) !== '.webm' ||
         !('startMs' in value) ||
         typeof value.startMs !== 'number' ||
         !('endMs' in value) ||
-        typeof value.endMs !== 'number'
+        typeof value.endMs !== 'number' ||
+        !Number.isSafeInteger(value.startMs) ||
+        !Number.isSafeInteger(value.endMs) ||
+        value.startMs < 0 ||
+        value.endMs <= value.startMs
     ) {
         throw new Error(MEDIA_CLOCK_UNAVAILABLE);
     }

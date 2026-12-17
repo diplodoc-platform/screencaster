@@ -25,18 +25,21 @@ import {
     AMBIGUOUS_HOST_AUTH_STATE,
     A_CAPTURE_SESSION_MAY_BE_STARTED_ONLY_ONCE,
     BROWSER_STORAGE_IS_UNAVAILABLE,
-    REDACTION_REQUIRES_NETWORK_GUARD,
-    VIDEO_WITH_DOM_REDACTION_UNSUPPORTED,
 } from './messages.js';
 import {extractUrlFromSnapshot} from './snapshot/url.js';
 import {ToolDispatchRejectedError} from './errors/tool-dispatch-rejected-error.js';
 import {PartialFormFillError} from './errors/partial-form-fill-error.js';
 import {ActionObservationError} from './errors/action-observation-error.js';
 import {NavigationDialogPendingError} from './errors/navigation-dialog-pending-error.js';
+import {assertDriverBrowserInstalled} from './browser-installation.js';
 import {BrowserRuntime} from './runtime.js';
 import {prepareBrowserEnvironment} from './preferences.js';
 import {authenticateWithHost} from './host-auth.js';
-import {prepareScreenshotCapturePolicy} from './capture/capture-policy.js';
+import {
+    assertRecordingPrivacy,
+    needsRedactionGuard,
+    prepareScreenshotCapturePolicy,
+} from './capture/capture-policy.js';
 import {HostAuthenticationChallengeError} from './errors/host-auth-challenge-error.js';
 import {createBrowserPolicy, createCapturePolicy} from './policy.js';
 import {BrowserActionError} from './outcome.js';
@@ -79,17 +82,11 @@ export class BrowserSession extends BrowserRuntime {
         const screenshotPolicy = options.screenshotPolicy
             ? prepareScreenshotCapturePolicy(options.screenshotPolicy)
             : undefined;
-        const redaction = Boolean(
-            screenshotPolicy?.redaction?.replacements.length ||
-            screenshotPolicy?.redaction?.hide.length ||
-            screenshotPolicy?.requireRedaction,
-        );
         const policy =
             options.policy ??
-            (redaction ? createCapturePolicy(options.url) : createBrowserPolicy(options.url));
-        if (redaction && !policy.guardOptions) {
-            throw new Error(REDACTION_REQUIRES_NETWORK_GUARD);
-        }
+            (needsRedactionGuard(screenshotPolicy)
+                ? createCapturePolicy(options.url)
+                : createBrowserPolicy(options.url));
         super({
             policy,
             observers: options.observers,
@@ -115,15 +112,10 @@ export class BrowserSession extends BrowserRuntime {
             throw new Error(A_CAPTURE_SESSION_MAY_BE_STARTED_ONLY_ONCE);
         }
         this.started = true;
-        if (
-            this.options.videoDir &&
-            (this.options.screenshotPolicy?.redaction ||
-                this.options.screenshotPolicy?.requireRedaction)
-        ) {
-            throw new Error(VIDEO_WITH_DOM_REDACTION_UNSUPPORTED);
-        }
+        assertRecordingPrivacy(this.options.videoDir, this.options.screenshotPolicy);
         const signal = this.options.signal;
         signal?.throwIfAborted();
+        if (this.options.videoDir) assertDriverBrowserInstalled();
         const abort = () => {
             this.abort().catch(() => {});
         };
