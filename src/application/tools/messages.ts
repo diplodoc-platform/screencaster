@@ -16,3 +16,8 @@ export const REFERENCE_DESCRIPTION =
     'Read a relative reference from a configured project skill. Supply its zero-based index and the relative document path.';
 export const INVALID_TOOL_BUDGET = 'Invalid agent tool call budget';
 export const TOOL_PHASE_INVALID = 'Tool is unavailable outside an active capture session';
+export const INVALID_SELECTION = 'actions.allow must contain unique names of available agent tools';
+export const PLAN_SELECTION_REQUIRED =
+    'actions.allow must include screencaster_plan and screencaster_step for the required plan';
+export const SCREENSHOT_SELECTION_REQUIRED =
+    'actions.allow must include a screenshot tool when outputs.screenshots.required is enabled';
