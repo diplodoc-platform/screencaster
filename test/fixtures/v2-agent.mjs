@@ -29,7 +29,12 @@ async function connection() {
         const prefix = 'mcp_servers.screencaster.' + key + '=';
         return JSON.parse(args.find((arg) => arg.startsWith(prefix)).slice(prefix.length));
     }
-    if (codex) return {command: option('command'), args: option('args')};
+    if (codex)
+        return {
+            command: option('command'),
+            args: option('args'),
+            env: {TMPDIR: option('env.TMPDIR')},
+        };
     const config = await readFile(args[args.indexOf('--mcp-config') + 1], 'utf8');
     return JSON.parse(config).mcpServers.screencaster;
 }
@@ -45,7 +50,8 @@ async function run() {
     assert.equal(mcp.args.length, 2);
     assert(path.isAbsolute(mcp.args[0]));
     assert(mcp.args[0].endsWith(path.join('server', 'mcp', 'relay.js')));
-    const child = spawn(mcp.command, mcp.args, {stdio: ['pipe', 'pipe', 'inherit']});
+    assert(path.isAbsolute(mcp.env.TMPDIR));
+    const child = spawn(mcp.command, mcp.args, {env: mcp.env, stdio: ['pipe', 'pipe', 'inherit']});
     const closed = once(child, 'close');
     const replies = createInterface({input: child.stdout})[Symbol.asyncIterator]();
     let id = 0;

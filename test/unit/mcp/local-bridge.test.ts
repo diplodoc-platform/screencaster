@@ -9,6 +9,7 @@ import {ErrorCode} from '@modelcontextprotocol/sdk/types.js';
 import {afterEach, expect, it, vi} from 'vitest';
 
 import {openLocalBridge} from '../../../src/server/mcp/local-bridge.js';
+import {relayEndpoint} from '../../../src/server/mcp/relay-endpoint.js';
 
 const cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -35,7 +36,8 @@ async function fixture(overrides: Partial<ToolDispatcher> = {}) {
         ...overrides,
     });
     cleanup.push(bridge.close);
-    const socket = connect(bridge.mcp.args[1]);
+    const {address} = relayEndpoint(bridge.mcp.args[1]);
+    const socket = connect({path: address});
     cleanup.push(() => {
         socket.destroy();
     });
@@ -62,6 +64,28 @@ async function fixture(overrides: Partial<ToolDispatcher> = {}) {
     socket.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     return {bridge, socket, request, send};
 }
+
+it.each([
+    undefined,
+    '',
+    '8080',
+    'http://localhost',
+    '/tmp/socket',
+    '../socket',
+    String.raw`\\.\pipe\other`,
+])('rejects relay destinations supplied as session IDs (%s)', (input) => {
+    expect(() => relayEndpoint(input)).toThrow('Invalid local relay session');
+});
+
+it('gives each run a distinct private endpoint without passing its address to the agent', async () => {
+    const a = await fixture();
+    const b = await fixture();
+    const id = a.bridge.mcp.args[1];
+    const endpoint = relayEndpoint(id);
+    expect(endpoint.address).not.toContain(id);
+    expect(endpoint.address).not.toEqual(relayEndpoint(b.bridge.mcp.args[1]).address);
+    expect(() => relayEndpoint(id + '/other')).toThrow('Invalid local relay session');
+});
 
 it('allows the agent to correct a rejected tool call', async () => {
     const {bridge, request} = await fixture({

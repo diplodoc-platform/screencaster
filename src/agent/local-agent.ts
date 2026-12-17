@@ -30,7 +30,7 @@ export type {LocalAgentOptions, LocalAgentResult};
 
 export type LocalAgentInput = {
     prompt: string;
-    mcp: {command: string; args: string[]};
+    mcp: {command: string; args: string[]; env?: {TMPDIR: string}};
     signal: AbortSignal;
 };
 
@@ -94,6 +94,9 @@ function codexArgs(mcp: LocalAgentInput['mcp']) {
         'mcp_servers.screencaster.command=' + JSON.stringify(mcp.command),
         '-c',
         'mcp_servers.screencaster.args=' + JSON.stringify(mcp.args),
+        ...(mcp.env
+            ? ['-c', 'mcp_servers.screencaster.env.TMPDIR=' + JSON.stringify(mcp.env.TMPDIR)]
+            : []),
         '-',
     ];
 }
