@@ -1,0 +1,10 @@
+export const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+export const SOURCE_TIMEOUT_MS = 30_000;
+export const MAX_REDIRECTS = 5;
+export const MAX_SOURCE_URL_CHARS = 8192;
+export const MAX_SOURCE_PATH_CHARS = 4096;
+export const MAX_SOURCE_ORIGINS = 256;
+export const SOURCE_ACCEPT = 'text/markdown, text/plain;q=0.9, text/html;q=0.8';
+export const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+export const HTML_MEDIA_TYPES = new Set(['text/html', 'application/xhtml+xml']);
+export const PLAINTEXT_MEDIA_TYPES = new Set(['text/plain', 'text/markdown', 'text/x-markdown']);

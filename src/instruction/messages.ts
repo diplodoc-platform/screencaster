@@ -14,3 +14,6 @@ export const EXPECTED_A_BOUNDED_MARKDOWN_FILE = 'Expected a bounded Markdown fil
 export const INSTRUCTION_LOADER_FAILED_CHECK_THE_CONFIGURED_SOURCE_PROVIDER =
     'Instruction loader failed; check the configured source provider';
 export const LOADER_MUST_RETURN_BOUNDED_MARKDOWN_TEXT = 'Loader must return bounded Markdown text';
+export const INVALID_TASK_INPUT = 'Invalid task URL, instruction source or parameters';
+export const UNUSABLE_HTML =
+    'Expected a static HTML instruction document, not a login or error page';
