@@ -3,9 +3,8 @@ import type {ToolDispatcher} from '../../application/tools/index.js';
 
 import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdir, rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
-import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
@@ -19,15 +18,16 @@ import {
 
 import {TOOL_CANCELLED, TOOL_FAILED} from '../../application/tools/messages.js';
 import {MCP_IDENTITY} from '../../shared/metadata.js';
+import {PRIVATE_DIRECTORY_MODE} from '../../shared/config.js';
+
+import {relayEndpoint} from './relay-endpoint.js';
 
 // No listening TCP port. A fresh private directory (or an unguessable named pipe on Windows)
 // ties agent reconnects to the same selection, budget, receipts and run.
 export async function openLocalBridge(dispatcher: ToolDispatcher) {
-    const directory = await mkdtemp(path.join(tmpdir(), 'sc-'));
-    const address =
-        process.platform === 'win32'
-            ? '\\\\.\\pipe\\screencaster-' + randomUUID()
-            : path.join(directory, 'mcp');
+    const id = randomUUID();
+    const {directory, address} = relayEndpoint(id);
+    await mkdir(directory, {mode: PRIVATE_DIRECTORY_MODE});
     const clients = new Map<Socket, Promise<void>>();
     const active = new Set<Promise<unknown>>();
     let closed = false;
@@ -93,7 +93,7 @@ export async function openLocalBridge(dispatcher: ToolDispatcher) {
         clients.set(socket, disposed);
     });
     try {
-        listener.listen(address);
+        listener.listen({path: address});
         await once(listener, 'listening');
     } catch (error) {
         listener.close();
@@ -121,7 +121,9 @@ export async function openLocalBridge(dispatcher: ToolDispatcher) {
     return {
         mcp: {
             command: process.execPath,
-            args: [fileURLToPath(new URL('./relay.js', import.meta.url)), address],
+            args: [fileURLToPath(new URL('./relay.js', import.meta.url)), id],
+            // CLI providers can filter inherited environment variables for MCP servers.
+            env: {TMPDIR: path.dirname(directory)},
         },
         get failed() {
             return failed;
