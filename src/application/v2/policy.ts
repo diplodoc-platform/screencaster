@@ -73,8 +73,8 @@ export function assertTargetAccess(
 export function checkCaptureProtection(policy: BrowserPolicy, video: boolean, options?: unknown) {
     const prepared = screenshotCapturePolicySchema.parse(options ?? {});
     const redaction = prepared.redaction;
+    if (redaction && video) refused(V2_ERRORS.privacy);
     if (redaction?.hide.length || redaction?.replacements.length) {
-        if (video) refused(V2_ERRORS.privacy);
         if (!policy.guardOptions) refused(V2_ERRORS.guard);
     }
     return prepared;

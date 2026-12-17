@@ -2,8 +2,10 @@ import {z} from 'zod';
 
 import {browserPolicySchema} from '../../browser/policy.js';
 import {screenshotCapturePolicySchema} from '../../browser/capture/capture-policy.js';
-import {SHA256_DIGEST_PATTERN} from '../../instruction/patterns.js';
-import {MAX_SOURCE_BYTES} from '../../instruction/config.js';
+import {taskSchema} from '../../instruction/task.js';
+import {harnessSchema} from '../../agent/harness.js';
+import {sourcePolicySchema} from '../../shared/sources/reader.js';
+import {toolAdapterSchema} from '../tools/contracts.js';
 import {browserRunSchema} from '../run-options.js';
 import {launchConfigSchema} from '../launch-schema.js';
 import {outputOptionsSchema} from '../output-options.js';
@@ -15,56 +17,20 @@ import {
     DEFAULT_RUN_ROOT,
     MAX_AGENT_TIMEOUT_MS,
     MAX_CONFIG_ITEMS,
-    MAX_TASK_PARAMETERS_BYTES,
 } from './config.js';
 
 const nonempty = z
     .string()
     .min(1)
     .refine((value) => Boolean(value.trim()) && !value.includes('\0'));
-const httpUrl = z
-    .string()
-    .url()
-    .refine((value) => {
-        if (!URL.canParse(value)) return false;
-        const url = new URL(value);
-        return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
-    });
-const origin = httpUrl.refine((value) => URL.canParse(value) && new URL(value).origin === value);
-const hash = z.string().regex(SHA256_DIGEST_PATTERN).optional();
-const file = z.strictObject({file: nonempty, sha256: hash});
-const remote = z.strictObject({url: httpUrl, sha256: hash});
-const format = z.enum(['markdown', 'html']).optional();
 const options = z.record(z.string(), z.unknown());
 const moduleAdapter = z.strictObject({module: nonempty, options: options.default({})});
-const manifest = z.union([z.strictObject({inline: options}), z.strictObject({file: nonempty})]);
-const task = z.strictObject({
-    url: httpUrl,
-    instruction: z.union([
-        z.strictObject({
-            text: nonempty.refine((value) => Buffer.byteLength(value) <= MAX_SOURCE_BYTES),
-        }),
-        file.extend({format}),
-        remote.extend({format}),
-    ]),
-    parameters: options
-        .refine((value) => Buffer.byteLength(JSON.stringify(value)) <= MAX_TASK_PARAMETERS_BYTES)
-        .optional(),
-});
 const adapters = z.strictObject({
     agent: z.strictObject({
         provider: z.enum(['codex', 'claude']),
         options: z.strictObject({executable: nonempty.optional()}).optional(),
     }),
-    tools: z
-        .array(
-            z.union([
-                moduleAdapter,
-                z.strictObject({provider: z.literal('commands'), options: manifest}),
-            ]),
-        )
-        .max(MAX_CONFIG_ITEMS)
-        .optional(),
+    tools: z.array(toolAdapterSchema).max(MAX_CONFIG_ITEMS).optional(),
     authentication: z
         .union([
             moduleAdapter,
@@ -92,9 +58,7 @@ const policy = z.strictObject({
     browser: z
         .union([z.strictObject({inline: browserPolicySchema}), z.strictObject({file: nonempty})])
         .optional(),
-    sources: z
-        .strictObject({allowedOrigins: z.array(origin).max(MAX_CONFIG_ITEMS).optional()})
-        .optional(),
+    sources: sourcePolicySchema.optional(),
 });
 const runtime = z.strictObject({
     directory: nonempty.default(DEFAULT_RUN_ROOT),
@@ -110,7 +74,7 @@ const agent = z.strictObject({
 export const v2Schema = z.strictObject({
     $schema: z.string().optional(),
     version: z.literal(2),
-    task,
+    task: taskSchema,
     adapters,
     browser: browserRunSchema.omit({url: true, video: true}).optional(),
     outputs: outputs.prefault({}),
@@ -121,14 +85,7 @@ export const v2Schema = z.strictObject({
         })
         .optional(),
     policy: policy.optional(),
-    harness: z
-        .strictObject({
-            skills: z
-                .array(z.union([file, remote]))
-                .max(MAX_CONFIG_ITEMS)
-                .optional(),
-        })
-        .optional(),
+    harness: harnessSchema.optional(),
     actions: z.strictObject({allow: z.array(nonempty).max(MAX_CONFIG_ITEMS)}).optional(),
     runtime: runtime.prefault({}),
     agent: agent.prefault({}),

@@ -27,11 +27,7 @@ function validateProducts({outputs, capture, adapters}: V2Config) {
         if (outputs.narration.name === outputs.video?.name) issues.push(V2_ERRORS.names);
     }
     const redaction = capture?.screenshots?.redaction;
-    if (
-        (redaction?.replacements.length || redaction?.hide.length) &&
-        (outputs.video || capture?.video)
-    )
-        issues.push(V2_ERRORS.privacy);
+    if (redaction && (outputs.video || capture?.video)) issues.push(V2_ERRORS.privacy);
     return issues;
 }
 

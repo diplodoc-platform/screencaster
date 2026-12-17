@@ -22,6 +22,11 @@ export type RunResult = {
     version: 1;
     status: keyof typeof exitCodes;
     phase: string;
+    error?: string;
+    usage?: {inputTokens: number; outputTokens: number};
+    agent?: 'codex' | 'claude';
+    browser?: V2Config['browser'];
+    recording?: boolean;
     taskComplete: boolean;
     outputsComplete: boolean;
     verified: boolean;
