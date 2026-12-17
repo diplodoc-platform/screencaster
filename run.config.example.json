@@ -1,34 +1,41 @@
 {
   "$schema": "./run.config.schema.json",
-  "version": 1,
-  "envFile": ".env",
-  "directory": "./runs",
-  "authentication": {
-    "module": "./host/authentication.js",
-    "options": {
-      "allowedOrigins": ["https://app.example.com"],
-      "login": {
-        "env": "SCREENCASTER_LOGIN"
-      },
-      "password": {
-        "env": "SCREENCASTER_PASSWORD"
+  "version": 2,
+  "task": {
+    "url": "https://app.example.com",
+    "instruction": {
+      "text": "Open Settings, verify the page heading and capture it with the heading highlighted. Describe each completed step in a short sentence."
+    }
+  },
+  "adapters": {
+    "agent": {
+      "provider": "codex"
+    },
+    "authentication": {
+      "module": "./host/authentication.js",
+      "options": {
+        "allowedOrigins": ["https://app.example.com"],
+        "login": {
+          "env": "SCREENCASTER_LOGIN"
+        },
+        "password": {
+          "env": "SCREENCASTER_PASSWORD"
+        }
+      }
+    },
+    "tts": {
+      "provider": "speechkit",
+      "options": {
+        "apiKey": {
+          "env": "SPEECHKIT_API_KEY"
+        },
+        "voice": "jane",
+        "speed": 1
       }
     }
   },
-  "tts": {
-    "provider": "speechkit",
-    "options": {
-      "apiKey": {
-        "env": "SPEECHKIT_API_KEY"
-      },
-      "voice": "jane",
-      "speed": 1
-    }
-  },
   "browser": {
-    "url": "https://app.example.com",
     "headless": true,
-    "video": true,
     "locale": "en-US",
     "viewport": {
       "width": 1440,
@@ -38,16 +45,17 @@
     "colorScheme": "light"
   },
   "policy": {
-    "rules": [
-      {
-        "origin": "https://app.example.com",
-        "pathPrefix": "/",
-        "actions": ["read", "act"]
+    "browser": {
+      "inline": {
+        "rules": [
+          {
+            "origin": "https://app.example.com",
+            "pathPrefix": "/",
+            "actions": ["read", "act"]
+          }
+        ]
       }
-    ]
-  },
-  "screenshotPolicy": {
-    "requireRedaction": false
+    }
   },
   "outputs": {
     "video": {
@@ -62,6 +70,7 @@
       }
     },
     "screenshots": {
+      "required": true,
       "highlight": true,
       "outline": {
         "color": "#ff4f4f",
@@ -76,5 +85,9 @@
       "captions": true,
       "maxHoldSeconds": 5
     }
+  },
+  "runtime": {
+    "directory": "./runs",
+    "envFile": ".env"
   }
 }
