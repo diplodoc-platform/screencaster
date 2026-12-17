@@ -369,6 +369,7 @@
     "pre-commit": "lint-staged",
     "prepare": "husky || true",
     "test:browser": "vitest run --config vitest.browser.config.mjs",
+    "test:v2": "npm run build && node scripts/test-v2.mjs",
     "build:scripts": "node scripts/build-browser-scripts.mjs",
     "pretest": "npm run build:scripts",
     "pretest:browser": "npm run build:scripts",

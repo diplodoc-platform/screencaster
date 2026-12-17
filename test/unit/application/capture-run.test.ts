@@ -6,6 +6,7 @@ import path from 'node:path';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 
 import {CaptureRun} from '../../../src/application/capture-run.js';
+import * as installation from '../../../src/browser/browser-installation.js';
 import {BrowserSession} from '../../../src/browser/session.js';
 import {BrowserRuntime} from '../../../src/browser/runtime.js';
 import {BrowserActionError} from '../../../src/browser/outcome.js';
@@ -25,6 +26,7 @@ const receipt: MediaActivity = {
 
 beforeEach(async () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'run-journal-test-'));
+    vi.spyOn(installation, 'assertDriverBrowserInstalled').mockImplementation(() => {});
     vi.spyOn(BrowserRuntime.prototype, 'start').mockResolvedValue();
     vi.spyOn(BrowserRuntime.prototype, 'goto').mockResolvedValue();
     vi.spyOn(BrowserSession.prototype, 'close').mockResolvedValue(undefined);

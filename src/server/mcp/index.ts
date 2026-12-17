@@ -294,7 +294,7 @@ export function createMcpServer(options: ServerOptions) {
     const registry = new ToolRegistry([...captureTools(current), ...specs], {
         signal: shutdown.signal,
     });
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({tools: registry.listTools()}));
+    server.setRequestHandler(ListToolsRequestSchema, () => ({tools: registry.listTools()}));
     server.setRequestHandler(CallToolRequestSchema, (request, extra) =>
         registry.callTool(request.params.name, request.params.arguments ?? {}, extra.signal),
     );

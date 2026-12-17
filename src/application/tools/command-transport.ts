@@ -25,10 +25,8 @@ export const execSchema = z
     })
     .strict();
 
-const exactOrigin = z
-    .string()
-    .url()
-    .refine((v) => new URL(v).origin === v);
+const httpUrl = z.url({protocol: z.regexes.httpProtocol});
+const exactOrigin = httpUrl.refine((value) => URL.parse(value)?.origin === value);
 const headers = z.record(
     z
         .string()
@@ -39,12 +37,12 @@ const headers = z.record(
 export const httpSchema = z
     .object({
         method: z.enum(['GET', 'HEAD', 'POST']),
-        url: z.string().url(),
+        url: httpUrl,
         allowedOrigins: z.array(exactOrigin).min(1).max(MAX_COMMAND_BINDINGS),
         headers: headers.optional(),
         query: z.record(z.string(), value).optional(),
         // A read-only POST needs a separate exact endpoint grant from the host.
-        postReadUrl: z.string().url().optional(),
+        postReadUrl: httpUrl.optional(),
         body: z.record(z.string(), value).optional(),
     })
     .strict();

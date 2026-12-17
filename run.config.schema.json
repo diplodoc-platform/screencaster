@@ -471,7 +471,7 @@
         "task": {
           "type": "object",
           "properties": {
-            "url": {"type": "string", "format": "uri"},
+            "url": {"type": "string", "maxLength": 8192, "format": "uri"},
             "instruction": {
               "anyOf": [
                 {
@@ -483,7 +483,7 @@
                 {
                   "type": "object",
                   "properties": {
-                    "file": {"type": "string", "minLength": 1},
+                    "file": {"type": "string", "minLength": 1, "maxLength": 4096},
                     "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
                     "format": {"type": "string", "enum": ["markdown", "html"]}
                   },
@@ -493,7 +493,7 @@
                 {
                   "type": "object",
                   "properties": {
-                    "url": {"type": "string", "format": "uri"},
+                    "url": {"type": "string", "maxLength": 8192, "format": "uri"},
                     "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
                     "format": {"type": "string", "enum": ["markdown", "html"]}
                   },
@@ -537,7 +537,6 @@
                     "properties": {
                       "module": {"type": "string", "minLength": 1},
                       "options": {
-                        "default": {},
                         "type": "object",
                         "propertyNames": {"type": "string"},
                         "additionalProperties": {}
@@ -1152,7 +1151,7 @@
                 "allowedOrigins": {
                   "maxItems": 256,
                   "type": "array",
-                  "items": {"type": "string", "format": "uri"}
+                  "items": {"type": "string", "maxLength": 8192, "format": "uri"}
                 }
               },
               "additionalProperties": false
@@ -1171,7 +1170,7 @@
                   {
                     "type": "object",
                     "properties": {
-                      "file": {"type": "string", "minLength": 1},
+                      "file": {"type": "string", "minLength": 1, "maxLength": 4096},
                       "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
                     },
                     "required": ["file"],
@@ -1180,7 +1179,7 @@
                   {
                     "type": "object",
                     "properties": {
-                      "url": {"type": "string", "format": "uri"},
+                      "url": {"type": "string", "maxLength": 8192, "format": "uri"},
                       "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
                     },
                     "required": ["url"],

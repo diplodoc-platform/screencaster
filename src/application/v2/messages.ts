@@ -1,4 +1,17 @@
 export const V2_ERRORS = {
+    unloaded: 'No active capture session',
+    unavailable: 'Agent or browser unavailable. Check the installed executables and agent sign-in.',
+    preparation: 'Could not prepare the requested run',
+    source: 'Check the task and harness sources, their permissions and any configured hashes',
+    capture: 'Browser setup or capture failed',
+    agent: 'Agent did not complete successfully',
+    tools: 'Agent tool connection failed',
+    incomplete: 'The registered evidence or requested outputs are incomplete',
+    cancelled: 'Run cancelled',
+    limit: 'Run exceeded its time or tool call budget',
+    challenge: 'Authentication requires manual input',
+    cleanup: 'Could not confirm resource cleanup',
+    result: 'Could not persist the run report',
     policyInput: 'policy.browser: expected a valid inline policy or readable policy file',
     target: 'task.url is outside the configured browser or network policy',
     authTarget: 'adapters.authentication does not allow the task.url origin',
@@ -19,4 +32,16 @@ export const V2_ERRORS = {
     wrongVersion: 'version: expected 1 for stdio or 2 for an autonomous run',
     override:
         'Use runtime.directory, adapters.authentication, adapters and policy.browser instead of v1 overrides',
+} as const;
+
+export const MIGRATION_ERRORS = {
+    cwd: 'cwd must be the absolute directory used for the v1 command',
+    providers:
+        'providers requires manual mapping to individual adapters, including adapters.instructionLoader for a loader',
+    directory: 'Specify the v1 directory or its CLI override to preserve the run root',
+    url: 'Provide task.url or the original browser.url',
+    instruction: 'Provide task.instruction to define the work for this run',
+    agent: 'Select adapters.agent.provider explicitly',
+    nested: 'Review policy.capture.networkAllowedOrigins. V1 ignored this field. Place intended restrictions alongside rules in policy.browser.inline',
+    invalid: 'Expected a JSON v1 launch configuration',
 } as const;

@@ -16,6 +16,7 @@ import {BrowserActionError} from '../../browser/outcome.js';
 import {screenshotOptionsSchema} from '../../browser/capture/screenshot.js';
 import {sanitizeForModel} from '../../shared/sanitize-for-model.js';
 import {ARTIFACT_NAME_PATTERN} from '../patterns.js';
+import {RunResources} from '../run-resources.js';
 
 import {TOOL_DESCRIPTIONS} from './descriptions.js';
 import {ToolError} from './registry.js';
@@ -130,22 +131,25 @@ function compileTool(spec: ExtensionTool, context: ProviderContext): ProviderToo
     };
 }
 
+async function loadModule(
+    adapter: Extract<ToolAdapter, {module: string}>,
+    context: ProviderContext,
+) {
+    const {baseDirectory, signal} = context;
+    const url = pathToFileURL(path.resolve(baseDirectory, adapter.module)).href;
+    const imported = await import(url);
+    signal.throwIfAborted();
+    return imported.createTools(adapter.options ?? {}, {baseDirectory, signal});
+}
+
 export async function collectExtensions(
     adapters: readonly ToolAdapter[],
     context: ProviderContext,
 ) {
-    const cleanup: Array<() => void | Promise<void>> = [];
+    const cleanup = new RunResources();
     const tools: ProviderTool[] = [];
     const close = async () => {
-        let failed = false;
-        for (const dispose of cleanup.splice(0).reverse()) {
-            try {
-                await dispose();
-            } catch {
-                failed = true;
-            }
-        }
-        if (failed) throw new ToolError(TOOL_PROVIDER_CLOSE_FAILED);
+        if (!(await cleanup.close())) throw new ToolError(TOOL_PROVIDER_CLOSE_FAILED);
     };
     const seen = new Set([...Object.keys(TOOL_DESCRIPTIONS), 'screencaster_reference']);
     function add(spec: ExtensionTool) {
@@ -157,21 +161,16 @@ export async function collectExtensions(
         for (const adapter of z.array(toolAdapterSchema).parse(adapters)) {
             context.signal.throwIfAborted();
             if ('module' in adapter) {
-                const url = pathToFileURL(path.resolve(context.baseDirectory, adapter.module)).href;
-                const imported = await import(url);
-                context.signal.throwIfAborted();
-                const value = await imported.createTools(adapter.options ?? {}, {
-                    baseDirectory: context.baseDirectory,
-                    signal: context.signal,
-                });
-                if (typeof value?.close === 'function') cleanup.push(() => value.close());
+                const value = await loadModule(adapter, context);
+                if (typeof value?.close === 'function') cleanup.defer(() => value.close());
                 const provider = providerSchema.parse(value);
-                for (const tool of provider.tools)
-                    add({...tool, invoke: moduleHandler(tool, context)});
+                provider.tools.forEach((tool) =>
+                    add({...tool, invoke: moduleHandler(tool, context)}),
+                );
             } else {
                 const provider = await loadCommands(adapter.options, context);
-                cleanup.push(provider.close);
-                for (const tool of provider.tools) add(tool);
+                cleanup.defer(provider.close);
+                provider.tools.forEach(add);
             }
         }
         context.signal.throwIfAborted();

@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 import {MIN_SECRET_LENGTH} from '../../shared/config.js';
+import {VIDEO_WITH_DOM_REDACTION_UNSUPPORTED} from '../messages.js';
 
 import {
     MAX_CAPTURE_HIDE_SELECTORS,
@@ -57,4 +58,20 @@ export function prepareScreenshotCapturePolicy(
         throw new Error(INVALID_SCREENSHOT_CAPTURE_POLICY);
     }
     return parsed.data;
+}
+
+export function needsRedactionGuard(policy?: PreparedScreenshotCapturePolicy) {
+    return Boolean(
+        policy?.requireRedaction ||
+        policy?.redaction?.replacements.length ||
+        policy?.redaction?.hide.length,
+    );
+}
+
+// DOM substitutions apply only around individual PNGs. Even a raw-only video
+// records the original page between those captures.
+export function assertRecordingPrivacy(videoDir?: string, policy?: ScreenshotCapturePolicy) {
+    if (videoDir && (policy?.redaction || policy?.requireRedaction)) {
+        throw new Error(VIDEO_WITH_DOM_REDACTION_UNSUPPORTED);
+    }
 }
