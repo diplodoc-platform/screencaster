@@ -4,7 +4,7 @@ import {
 } from './messages.js';
 import {OBSERVER_ID_PATTERN} from './patterns.js';
 export interface BrowserObservationAccess {
-    /** A Playwright function taking the owned page in MCP's isolated environment,
+    /** A Playwright function taking the owned page in the driver VM,
      * returning JSON-serializable data. No Node imports or model-supplied code. */
     runCode(code: string): Promise<unknown>;
 }

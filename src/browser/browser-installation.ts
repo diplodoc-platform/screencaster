@@ -1,20 +1,15 @@
-import type {McpStdioClient} from '../transport/mcp/client.js';
-import type * as PlaywrightModule from 'playwright';
-
 import fs from 'node:fs';
-import {createRequire} from 'node:module';
+import {chromium} from 'playwright';
 
-const require = createRequire(import.meta.url);
+import {BROWSER_INSTALL_REQUIRED} from './messages.js';
 
-// Check the binary belonging to the MCP driver's Playwright version.
+// The npm package supplies the driver. Installing browsers is an explicit host step.
 export function isDriverBrowserInstalled(): boolean {
-    const driverRequire = createRequire(require.resolve('@playwright/mcp/package.json'));
-    const {chromium} = driverRequire('playwright') as typeof PlaywrightModule;
     return fs.existsSync(chromium.executablePath());
 }
 
-export async function ensureDriverBrowserInstalled(client: McpStdioClient): Promise<void> {
+export function assertDriverBrowserInstalled(): void {
     if (!isDriverBrowserInstalled()) {
-        await client.callTool('browser_install', {});
+        throw new Error(BROWSER_INSTALL_REQUIRED);
     }
 }
