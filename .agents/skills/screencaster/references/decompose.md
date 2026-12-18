@@ -1,12 +1,13 @@
 # Plan an instruction
 
-1. Load Markdown with `screencaster_source`. A consumer may install a custom URL
-   loader. Do not assume an HTML page can be used as Markdown unchanged.
+1. Use the prepared v2 instruction and its supplied hash. In v1, load Markdown
+   with `screencaster_source` before planning.
 2. Read the entire selected instruction. Identify goals, original conditions,
    required values and the visible result of each goal.
 3. Produce one plan with the returned `sourceSha256` and a `steps` array. Each
    step contains a unique positive `id`, `actionText`, `expectedResult` and an
-   exact nonempty `sourceQuote`. `condition` is optional.
+   exact nonempty `sourceQuote`. `condition` is optional. In v2, list required
+   PNG names without extensions in each step’s `screenshots` array.
 4. Register it using `screencaster_plan` before recorded actions. Registration
    checks structure, source identity and quotes; you must also review meaning.
 

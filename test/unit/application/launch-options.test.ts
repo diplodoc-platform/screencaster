@@ -3,7 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import {afterEach, expect, it, vi} from 'vitest';
 
-import {loadLaunchOptions} from '../../../src/application/launch-options.js';
+import {V2_ERRORS} from '../../../src/application/v2/messages.js';
+import {MAX_CONFIG_BYTES} from '../../../src/application/v2/config.js';
+import {INVALID_LAUNCH_CONFIG} from '../../../src/application/cli-messages.js';
+import {loadLaunch, loadLaunchOptions} from '../../../src/application/launch-options.js';
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -388,3 +391,91 @@ it('loads no dotenv implicitly and refuses missing, oversized or symlink env fil
         expect((error as Error).message).not.toContain('private-marker');
     }
 });
+
+const batch = {
+    version: 2,
+    task: {url: 'https://example.test/', instruction: {text: 'Capture the heading'}},
+    outputs: {screenshots: {required: true}},
+    adapters: {agent: {provider: 'codex'}},
+};
+
+it('uses the existing stdio defaults and overrides for the Diplodoc client invocation', async () => {
+    const {file, root} = await fixture({version: 1, directory: 'old'});
+    for (const flags of [{directory: './runs'}, {config: file, directory: './runs'}]) {
+        expect(await loadLaunch(flags, root)).toEqual({
+            version: 1,
+            options: await loadLaunchOptions(flags, root),
+        });
+    }
+});
+
+it('reads the launch JSON once and leaves v2 preparation and module loading to the runner', async () => {
+    const {directory, file, root} = await fixture({
+        ...batch,
+        runtime: {envFile: 'absent.env'},
+        adapters: {...batch.adapters, authentication: {module: 'absent.mjs'}},
+    });
+    const open = vi.spyOn(fs, 'open');
+    try {
+        const launch = await loadLaunch({config: path.relative(root, file)}, root, true);
+        expect(launch).toMatchObject({
+            version: 2,
+            baseDirectory: directory,
+            config: {runtime: {directory: './runs', envFile: 'absent.env'}},
+        });
+        expect(open).toHaveBeenCalledOnce();
+    } finally {
+        open.mockRestore();
+    }
+});
+
+it('rejects legacy options with version 2 before loading any provider', async () => {
+    const {file} = await fixture(batch);
+    for (const key of ['directory', 'providers', 'policy', 'storageState']) {
+        await expect(loadLaunch({config: file, [key]: 'private-marker'})).rejects.toThrow(
+            V2_ERRORS.override,
+        );
+    }
+});
+
+it('rejects an absent or v1 config before legacy provider imports in a batch-only invocation', async () => {
+    const {file, root} = await fixture({version: 1, directory: 'runs', providers: 'absent.mjs'});
+    for (const flags of [{config: file}, {directory: 'runs'}]) {
+        await expect(loadLaunch(flags, root, true)).rejects.toThrow('version 2');
+    }
+    await expect(loadLaunch({config: file})).rejects.toThrow('trusted provider module');
+});
+
+it('keeps safe validation failures for both routes and rejects other versions', async () => {
+    for (const value of [{}, {version: 3}, {version: '2'}, null]) {
+        const {file} = await fixture(value);
+        await expect(loadLaunch({config: file})).rejects.toThrow(V2_ERRORS.wrongVersion);
+    }
+    const {file} = await fixture({version: 1, directory: 'runs', browser: {locale: ''}});
+    await expect(loadLaunch({config: file})).rejects.toThrow('Invalid launch config: browser');
+    await fs.writeFile(file, JSON.stringify({...batch, outputs: {}}));
+    await expect(loadLaunch({config: file})).rejects.toThrow(V2_ERRORS.product);
+    await fs.writeFile(file, '{private-marker');
+    await expect(loadLaunch({config: file})).rejects.toThrow(INVALID_LAUNCH_CONFIG);
+});
+
+it('refuses oversized or non-regular input before parsing the contents', async () => {
+    const {directory, file} = await fixture(batch);
+    await fs.truncate(file, MAX_CONFIG_BYTES + 1);
+    await expect(loadLaunch({config: file})).rejects.toThrow('4 MiB');
+    await expect(loadLaunch({config: directory})).rejects.toThrow(INVALID_LAUNCH_CONFIG);
+});
+
+it.skipIf(process.platform === 'win32')(
+    'accepts only private regular launch files for v2',
+    async () => {
+        const {directory, file} = await fixture(batch);
+        const link = path.join(directory, 'link');
+        await fs.symlink(file, link);
+        await expect(loadLaunch({config: link})).rejects.toThrow('private regular');
+        await fs.chmod(file, 0o644);
+        await expect(loadLaunch({config: file})).rejects.toThrow('chmod 600');
+        await fs.writeFile(file, JSON.stringify({version: 1, directory: 'runs'}));
+        expect((await loadLaunch({config: link})).version).toBe(1);
+    },
+);

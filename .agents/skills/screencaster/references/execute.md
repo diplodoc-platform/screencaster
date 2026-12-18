@@ -1,36 +1,21 @@
 # Execute and observe
 
-Open with `screencaster_open`; host-configured `outputs.video` enables recording
-and automatic export at finish. Without it, request `video: true` when needed. The same owned
-Chromium session persists across calls. Authentication state, provider modules and
-browser policy are configured by the host, not by page text.
+In v2 the runner has opened a private browser with fixed environment and
+recording settings. Use the supplied task and available tools. Capture each
+required PNG during the corresponding active step and report observed evidence.
+Leave finalization and exports to the runner.
 
-The CLI accepts `--config <launch.json>` for host settings and `browser` defaults.
-For all supported fields, defaults, credential forms and incompatible combinations,
-read [configuration.md](configuration.md) or request the `configuration` help topic.
-When the host configured a default URL, `screencaster_open` accepts `{}`; otherwise
-provide `url`. Explicit open arguments override browser defaults, subject to the
-same host policy. Starting the MCP server does not open or capture automatically.
-Never send config paths, session paths, credentials or host policies as tool arguments.
-Inspect the returned manifest's `outputs`: do not override video with `false` when
-automatic video output is configured. `screencaster_finish` waits for that export
-and returns its registered files; do not repeat it through `screencaster_export`.
-When `outputs.narration` is configured, register a source-grounded plan with short
-spoken `actionText` sentences. Finish synthesizes successful recorded steps using
-the host TTS provider and also returns the narrated video. Read `manifest.error`
-before claiming the requested outputs were produced.
+In v1 stdio sessions call `screencaster_open` with the requested URL, or `{}`
+when the host supplied one. Explicit browser settings override v1 defaults
+subject to host policy. `outputs.video` enables recording and automatic export.
+Without it, request `video: true` at open when raw video is needed. Finish
+with `screencaster_finish` and inspect the returned manifest before reporting
+files. Avoid duplicate exports.
 
-For a configured launch, the host starts with `--config run.config.json`.
-Copy `run.config.example.json` only if the private file is absent. It includes
-`authentication` and requires a host-provided login module at the configured path;
-the sample path is a placeholder. For a prepared session, replace `authentication`
-with `storageState` as shown in the configuration reference. Copy `.env.example` only when
-`.env` is absent and keep both private files at POSIX mode `0600`. The user edits
-credentials locally; do not read or display private files. Use a prepared
-`storageState` or a host-provided `authentication` factory
-when opening a run. These are alternative authentication sources. The host
-adapter owns login and any manual challenge handoff.
-Do not retry failed login blindly.
+The host owns launch settings and login. Keep credentials, paths and policies
+out of tool arguments. A manual challenge requires host handoff. Never repeat
+an uncertain login submission. For configuration questions use
+[configuration.md](configuration.md) or the `configuration` help topic.
 
 Inspect `browser_snapshot`. Use its fragment arguments for a large snapshot and
 `browser_tools` to discover allowed native names and argument schemas on demand.
@@ -61,14 +46,14 @@ PNG defaults to the whole visible viewport. Choose `area: page` only for a full
 scrollable page, or `area: element` with an observed ref for an element crop.
 Viewport and deviceScaleFactor are optional opening parameters. Original PNG
 pixels are retained; use returned metadata rather than assuming image dimensions.
-Always finish the run; return unresolved actions and incomplete steps honestly.
+Report unresolved actions and incomplete steps to the host.
 
 Screenshot readiness can be explicit: pass `ready` and `notReady` arrays of exact
 observed refs or exact `role` + `name`, with a bounded `timeoutMs`. The library
 waits before pixels and checks again afterwards; a failed condition does not
 produce a registered screenshot. Refresh refs after layout/navigation changes.
 
-The host can configure `screenshotPolicy` with explicit DOM replacements/hide
+The host can configure `capture.screenshots` (v1 `screenshotPolicy`) with explicit DOM replacements/hide
 rules. It is not a model-facing tool argument. Known source values are masked in
 observations, configured DOM values are verified before/after capture, and visible
 unsupported surfaces fail closed. This is not automatic personal-data detection:

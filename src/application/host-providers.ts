@@ -16,7 +16,7 @@ export type HostAuthenticationFactory = (
 
 export type HostTtsFactory = (
     options: Record<string, unknown>,
-    context: {baseDirectory: string},
+    context: {baseDirectory: string; env?: NodeJS.ProcessEnv},
 ) => TtsProvider | Promise<TtsProvider>;
 
 function object(value: unknown): value is Record<string, unknown> {

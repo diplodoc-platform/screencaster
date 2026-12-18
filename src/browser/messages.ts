@@ -127,3 +127,5 @@ export const USE_POLICY_CHECKED_SCREENSHOT =
 
 export const REDACTION_REQUIRES_NETWORK_GUARD =
     'DOM redaction requires a host-reviewed read-only network guard before changing page presentation';
+export const BROWSER_INSTALL_REQUIRED =
+    'Chromium is unavailable. Install Chromium for the Playwright version used by @playwright/mcp.';

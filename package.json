@@ -369,6 +369,7 @@
     "pre-commit": "lint-staged",
     "prepare": "husky || true",
     "test:browser": "vitest run --config vitest.browser.config.mjs",
+    "test:v2": "npm run build && node scripts/test-v2.mjs",
     "build:scripts": "node scripts/build-browser-scripts.mjs",
     "pretest": "npm run build:scripts",
     "pretest:browser": "npm run build:scripts",
@@ -385,10 +386,21 @@
     "@types/node": "^24.13.3",
     "@types/pngjs": "^6.0.5",
     "@vitest/coverage-v8": "^4.1.12",
-    "esbuild": "^0.27.7",
+    "esbuild": "^0.28.2",
     "prettier": "^3.9.10",
     "typescript": "^6.0.3",
     "vitest": "^4.1.4"
+  },
+  "overrides": {
+    "@diplodoc/infra@2.5.0": {
+      "esbuild": "$esbuild"
+    },
+    "file-entry-cache@6 || 7": {
+      "flat-cache": "4.0.1"
+    },
+    "svgo@3": {
+      "css-what": "8.1.0"
+    }
   },
   "engines": {
     "node": ">=24",
@@ -412,8 +424,10 @@
     "ajv": "^8.20.0",
     "image-size": "^2.1.0",
     "jpeg-js": "^0.4.4",
+    "parse5": "^8.1.1",
     "playwright": "^1.58.1",
     "pngjs": "^7.0.0",
+    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   }
 }

@@ -2,13 +2,13 @@
 
 Browser guide media generation for documentation.
 
-`@diplodoc/screencaster` provides browser automation, screenshots, video recording,
-and media exports through a TypeScript API and a local MCP server. It supports
-instruction plans, action evidence, captions, narration with a supplied TTS
-provider, and editing recorded material.
+`@diplodoc/screencaster` records browser guides, screenshots and video from
+one private configuration file. A v2 task uses a signed-in local Codex CLI
+or Claude Code. The TypeScript API and v1 stdio MCP server also support
+host-driven capture. The package keeps output local for review.
 
-The library executes browser actions and produces local artifacts and manifests.
-The consuming agent supplies reasoning; no model API key is required by the library.
+Start with [a single screenshot](#first-screenshot-with-v2) or the
+[Diplodoc Playground guide](#diplodoc-playground-guide).
 
 ## Development
 
@@ -30,6 +30,7 @@ npm run lint
 npm test
 npm run test:coverage
 npm run test:architecture
+npm run test:v2
 npm run test:package
 npm run watch
 ```
@@ -50,44 +51,31 @@ writing. The package check runs this verification in CI.
 `npm test` runs the unit and architecture suites. `npm run test:coverage` runs the
 same suites with V8 coverage and writes `coverage/lcov.info` for SonarCloud.
 Browser integration tests and page-realm scripts are not measured by that report.
-Browser integration tests run separately with
-`npm run test:browser` and require Playwright Chromium and FFmpeg. Install the
-browser with `npx playwright install chromium` if it is not already available.
+`npm run test:v2` exercises the CLI with synthetic browser sessions and local
+agent fixtures. The package check repeats those cases after installing the
+tarball. Both checks run without a browser, model account or API keys.
+Live integration tests run separately with `npm run test:browser` and require
+the [browser used by Playwright MCP](#playwright-mcp-setup) and FFmpeg.
 FFmpeg must be on `PATH`, or configured with `FFMPEG_PATH`.
 Use a recent FFmpeg build with `-/filter_complex` support; FFmpeg 4.4 is too old
 for video exports. The build also needs the `libvpx-vp9` and `libopus` encoders.
 
 ## Usage
 
-Use one private file for launch settings, authentication, and output selection:
+For a v2 batch job, save the [first screenshot example](#first-screenshot-with-v2)
+as a new private `run.config.json`. Run `npx screencaster --config run.config.json`
+from an installed project or `npm start -- --config run.config.json` after a
+local build. The process prints its report and exits. Choose the v1 file in
+[stdio and migration](#v1-stdio-and-migration) for an existing MCP client.
 
-```sh
-npm run build
-(umask 077; cp -n run.config.example.json run.config.json; cp -n .env.example .env)
-chmod 600 run.config.json .env
-npm start -- --config run.config.json
-```
+For a service requiring login, adapt `run.config.example.json`. Replace its
+placeholder `./host/authentication.js`, set the target URL and policy, and
+provide the referenced variables through the host or a private `.env`. Never
+overwrite an existing private config or print credentials. The package ships
+only the credential-free example and editor schema.
 
-The main sample includes `authentication`: replace `./host/authentication.js`
-with your host-provided login module and fill `SCREENCASTER_LOGIN`,
-`SCREENCASTER_PASSWORD` and `SPEECHKIT_API_KEY` in `.env`. The module path is an
-integration placeholder; the package does not implement a universal login flow.
-
-For a prepared browser session, replace `authentication` with
-`"storageState": {"env": "SCREENCASTER_STORAGE_STATE"}` and set that variable in `.env`.
-Do not combine `authentication` and `storageState`. For a public page, omit both. Choose the target URL and matching
-policy. Use the separate service-account env fields described below if you prefer
-IAM authentication for SpeechKit.
-Then call `screencaster_open({})`, execute the scenario, and finish the run. The
-sample enables automatic video export and highlighted screenshots. The server
-itself does not execute a scenario. Never overwrite an existing private config
-with the sample or print its credentials. `run.config.json` is ignored by Git and
-excluded from the package; only the credential-free sample is shipped.
-
-The [complete configuration reference](#launch-configuration) below includes the
-full example, every supported key, allowed values, defaults, alternatives, and
-precedence rules. It is also available to agents through
-`screencaster_help({topic: "configuration"})` or `readHarness("configuration")`.
+The [complete configuration reference](#launch-configuration) is also available
+via `screencaster_help({topic: "configuration"})` or `readHarness("configuration")`.
 
 For direct capture with the library:
 
@@ -119,71 +107,193 @@ workflows, [browser execution](.agents/skills/screencaster/references/execute.md
 
 ## Launch configuration
 
-This reference covers every field accepted by the version 1 launch config and
-every option of the bundled SpeechKit adapter. Values are host settings, not
-MCP tool arguments. Custom authentication/provider modules define their own
-options; the library cannot enumerate arbitrary module-specific settings.
+`screencaster --config run.config.json` selects the execution mode by the JSON
+`version`. Version 2 runs one task and exits. Version 1 starts the existing
+stdio MCP server and waits for a client. Keep separate files for these modes.
+The configuration version is independent of the npm package version.
 
-### Complete authentication, speech, and video example
+### First screenshot with v2
 
-Copy `run.config.example.json` to `run.config.json` and `.env.example` to `.env`;
-keep both private files at POSIX mode `0600`. The main sample includes an explicit
-`authentication` section and SpeechKit with an API key. Fill `SCREENCASTER_LOGIN`,
-`SCREENCASTER_PASSWORD` and `SPEECHKIT_API_KEY` locally. It loads them through
-`"envFile": ".env"`; JSON holds only env references.
+Use Node.js 24+ and install the package in your project.
 
-**Supply your host authentication module before launching.**
-`./host/authentication.js` is a config-relative integration placeholder, not a
-bundled login implementation. Replace it with the path to your trusted module
-exporting `createAuthentication`. Its options must support the illustrated
-`allowedOrigins`, `login` and `password` convention; option interpretation belongs
-to that module. Loading `.env` populates the process environment, but the core
-passes custom `options` unchanged. There is no universal login flow for arbitrary
-services. See Custom authentication options below.
+```sh
+npm install @diplodoc/screencaster
+```
 
-For a prepared browser session, replace `authentication` with `storageState` as
-shown below; the remaining settings stay the same.
+Both versions use [Playwright MCP](#playwright-mcp-setup) for capture. The
+package starts the driver privately. No separate MCP server configuration
+or browser connection settings are needed.
 
-The sample uses the reserved example domain `https://app.example.com`; it does
-not grant access or execute a scenario. Set `browser.url`, the policy origin and
-authentication allowlist for your service. Paths are relative to the config.
-Built-in `tts.provider` works from
-both a checkout and an installed package, with no module path to configure.
+Install and sign in to a local Codex CLI (`codex`) or Claude Code (`claude`).
+Choose the provider explicitly. Its CLI must support noninteractive execution
+and isolated tool configuration. The agent can consume your account's quota.
+An API backend, an unattended CI backend and automatic provider fallback are
+unsupported. Login to the agent is independent of login to the target site.
+
+Save this as a new private `run.config.json`. For Claude Code, change
+`adapters.agent.provider` to `"claude"`. This workflow needs no FFmpeg,
+speech credentials, dotenv file, login module or project skills.
+
+```json
+{
+  "version": 2,
+  "task": {
+    "url": "https://example.org/",
+    "instruction": {"text": "Capture the page with its heading visible."}
+  },
+  "adapters": {"agent": {"provider": "codex"}},
+  "outputs": {"screenshots": {"required": true}}
+}
+```
+
+```sh
+chmod 600 run.config.json
+npx screencaster --config run.config.json
+```
+
+The runner prepares its own browser and tools, asks the selected agent to carry
+out the task and verifies the requested artifacts. Stdout carries a JSON object
+with `directory` and `result`. Inspect `result.json` in the new `runs/run-…`
+directory beside the config and follow the registered paths in
+`capture/manifest.json`. Expect at least one PNG for this task.
+`task/` and `harness/` hold source snapshots and hashes. Treat the entire
+run directory as private. A verified capture still needs visual review and a
+separate decision to publish.
+
+The library offers `await runFromConfig(path, signal?)` for the same workflow.
+`parseV2Config(input)` validates the JSON contract and applies defaults.
+Opening files, resolving executables, checking site access and initializing
+adapters require launch preparation.
+
+### Playwright MCP setup
+
+The capture driver is `@playwright/mcp`. It uses its own Playwright version
+and requires a matching Chromium installation on the host. A run never
+downloads a browser or switches drivers. The agent uses Screencaster tools
+and has no access to the private driver connection.
+
+If that browser is missing, run the following once from the installed project
+or a built Diplodoc workspace. It resolves the CLI from the driver, including
+when npm has hoisted dependencies to a workspace root.
+
+```sh
+node --input-type=module -e '
+import {execFileSync} from "node:child_process"
+import {createRequire} from "node:module"
+import {dirname, join} from "node:path"
+const pkg = createRequire(import.meta.resolve("@diplodoc/screencaster"))
+const driver = createRequire(pkg.resolve("@playwright/mcp/package.json"))
+const cli = join(dirname(driver.resolve("playwright/package.json")), "cli.js")
+execFileSync(process.execPath, [cli, "install", "chromium"], {stdio: "inherit"})
+'
+```
+
+### Diplodoc Playground guide
+
+This example adds a highlighted video. Install a recent FFmpeg with
+`-/filter_complex` support and the `libvpx-vp9` and `libopus` encoders. The
+rule permits page interaction only in the Playground subtree. It leaves network
+origins for styles, scripts and API requests unrestricted.
+
+```json
+{
+  "version": 2,
+  "task": {
+    "url": "https://diplodoc-platform.github.io/transform/",
+    "instruction": {
+      "text": "In the Playground editor, enter a heading and a short paragraph. Verify the rendered heading in the preview and capture the result."
+    }
+  },
+  "adapters": {"agent": {"provider": "claude"}},
+  "browser": {
+    "locale": "en-US",
+    "colorScheme": "light",
+    "viewport": {"width": 1920, "height": 1080}
+  },
+  "policy": {
+    "browser": {
+      "inline": {
+        "rules": [
+          {
+            "origin": "https://diplodoc-platform.github.io",
+            "pathPrefix": "/transform/",
+            "actions": ["read", "act"]
+          }
+        ]
+      }
+    }
+  },
+  "outputs": {
+    "screenshots": {"required": true},
+    "video": {"name": "walkthrough", "highlights": true}
+  },
+  "runtime": {"directory": "./runs/playground"}
+}
+```
+
+Review the registered screenshot, original recording and exported video against
+their hashes before copying approved assets to a documentation project.
+Screencaster leaves `.yfm` and publication settings untouched. See the Diplodoc
+guides in [English](https://github.com/diplodoc-platform/docs/blob/master/en/guides/screencaster.md)
+and [Russian](https://github.com/diplodoc-platform/docs/blob/master/ru/guides/screencaster.md)
+for documentation integration. Keep existing MCP clients on v1.
+
+### Complete authentication, speech and video example
+
+`run.config.example.json` is the canonical v2 sample. Copy it only to a new
+private file. Set `task.url`, the instruction, the policy origin and the
+authentication allowlist for your service. Replace `./host/authentication.js`
+with a trusted integration exporting `createAuthentication`. This placeholder
+is specific to the example. The package supplies no universal login module.
+
+Create a private `.env` beside the config if needed. Set `SCREENCASTER_LOGIN`,
+`SCREENCASTER_PASSWORD` and `SPEECHKIT_API_KEY` locally. The login adapter
+interprets its own option values using the environment passed by the host.
+SpeechKit resolves its built-in secret references separately. The sample
+requests a screenshot, silent video and narrated video. Remove both
+`adapters.tts` and `outputs.narration` to skip speech.
 
 <!-- config-example:start -->
 
 ```json
 {
   "$schema": "./run.config.schema.json",
-  "version": 1,
-  "envFile": ".env",
-  "directory": "./runs",
-  "authentication": {
-    "module": "./host/authentication.js",
-    "options": {
-      "allowedOrigins": ["https://app.example.com"],
-      "login": {
-        "env": "SCREENCASTER_LOGIN"
-      },
-      "password": {
-        "env": "SCREENCASTER_PASSWORD"
+  "version": 2,
+  "task": {
+    "url": "https://app.example.com",
+    "instruction": {
+      "text": "Open Settings, verify the page heading and capture it with the heading highlighted. Describe each completed step in a short sentence."
+    }
+  },
+  "adapters": {
+    "agent": {
+      "provider": "codex"
+    },
+    "authentication": {
+      "module": "./host/authentication.js",
+      "options": {
+        "allowedOrigins": ["https://app.example.com"],
+        "login": {
+          "env": "SCREENCASTER_LOGIN"
+        },
+        "password": {
+          "env": "SCREENCASTER_PASSWORD"
+        }
+      }
+    },
+    "tts": {
+      "provider": "speechkit",
+      "options": {
+        "apiKey": {
+          "env": "SPEECHKIT_API_KEY"
+        },
+        "voice": "jane",
+        "speed": 1
       }
     }
   },
-  "tts": {
-    "provider": "speechkit",
-    "options": {
-      "apiKey": {
-        "env": "SPEECHKIT_API_KEY"
-      },
-      "voice": "jane",
-      "speed": 1
-    }
-  },
   "browser": {
-    "url": "https://app.example.com",
     "headless": true,
-    "video": true,
     "locale": "en-US",
     "viewport": {
       "width": 1440,
@@ -193,16 +303,17 @@ both a checkout and an installed package, with no module path to configure.
     "colorScheme": "light"
   },
   "policy": {
-    "rules": [
-      {
-        "origin": "https://app.example.com",
-        "pathPrefix": "/",
-        "actions": ["read", "act"]
+    "browser": {
+      "inline": {
+        "rules": [
+          {
+            "origin": "https://app.example.com",
+            "pathPrefix": "/",
+            "actions": ["read", "act"]
+          }
+        ]
       }
-    ]
-  },
-  "screenshotPolicy": {
-    "requireRedaction": false
+    }
   },
   "outputs": {
     "video": {
@@ -217,6 +328,7 @@ both a checkout and an installed package, with no module path to configure.
       }
     },
     "screenshots": {
+      "required": true,
       "highlight": true,
       "outline": {
         "color": "#ff4f4f",
@@ -231,24 +343,163 @@ both a checkout and an installed package, with no module path to configure.
       "captions": true,
       "maxHoldSeconds": 5
     }
+  },
+  "runtime": {
+    "directory": "./runs",
+    "envFile": ".env"
   }
 }
 ```
 
 <!-- config-example:end -->
 
-Run `npm start -- --config run.config.json`, then call `screencaster_open({})`.
-Starting the server loads configuration; browser capture starts when a run opens.
-Inspect the page, perform the authorized scenario, capture selected steps, and
-call `screencaster_finish`. It waits for automatic video export and returns
-registered artifact paths. `outputs.narration` also produces narrated video from
-completed plan steps. The server does not execute a scenario or publish artifacts.
+### V2 field reference
 
-There is no valid config with every alternative enabled at once. In particular,
-`authentication` and `storageState` are alternatives; DOM redaction and video are
-incompatible. The replacement examples below cover those remaining branches.
+`version` must be `2`. Supply `task`, `adapters.agent` and at least one
+product. All section objects have fixed keys except custom module options,
+task parameters and explicitly open provider data. Unknown fields fail.
+`$schema` is an optional editor hint. When the config lives beside
+`node_modules`, use
+`"./node_modules/@diplodoc/screencaster/run.config.schema.json"`. In a
+workspace with hoisted dependencies, adjust that relative path to the
+workspace root. `"./run.config.schema.json"` works only with an adjacent
+copy. The packaged harness resolves from the installed package in either case.
 
-### Top-level fields and precedence
+Launch files for both versions are limited to 4 MiB.
+Resolve `--config` from the working directory. Paths inside the file use the
+config directory, including relative paths obtained from env references.
+Bare executable names use `PATH`. Paths containing separators are resolved
+from the config directory. V1 override flags are rejected in v2. Use regular
+private files with mode `0600` on POSIX and user-only ACLs on Windows. Keep
+credentials out of task text, URLs, parameters and skill files.
+
+#### Task, sources and guidance
+
+| Field                           | Accepted values and defaults                                                                                                                                                                                                                                                                               |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task.url`                      | Required absolute HTTP(S) entry URL without embedded credentials. Browser and authentication permissions must allow the target.                                                                                                                                                                            |
+| `task.instruction`              | Exactly one of `{"text":"…"}`, `{"file":"guide.md"}` or `{"url":"https://example.org/guide"}`. Inline text is nonempty Markdown. File and URL sources support optional `format` (`markdown` or `html`, detected when omitted) and optional `sha256` over the original bytes. A mismatch fails preparation. |
+| `task.parameters`               | Optional JSON object up to 64 KiB, default `{}`. Provide nonsecret task data for the agent.                                                                                                                                                                                                                |
+| `harness.skills`                | Optional ordered array of up to 256 Markdown sources with `file` or `url` and optional `sha256`. The packaged guidance is always included. Declared references are read on demand. Local references stay under the skill directory. The combined guidance limit is 8 MiB.                                  |
+| `policy.sources.allowedOrigins` | Optional list of up to 256 exact HTTP(S) origins without trailing slashes. Each URL defaults to its own origin. Every redirect must be allowed. An empty list denies remote reads. Independent of browser policy.                                                                                          |
+
+Source documents are limited to 2 MiB each. Use 64 hexadecimal digits for
+SHA-256. A remote read permits up to five redirects and has a 30-second timeout.
+The instruction describes the task. Skills and page content cannot grant
+permissions.
+
+#### Browser, privacy and products
+
+| Field                                         | Accepted values and defaults                                                                                                                                                                                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `browser`                                     | Optional fixed environment. Headless defaults to `true`, viewport to 1280 × 720 CSS pixels and scale to `1`. Supply both positive integer dimensions. `deviceScaleFactor` is a positive finite number. `locale` and `colorScheme` (`light`, `dark`, `no-preference`) default to browser settings. |
+| `policy.browser`                              | Choose `{"inline":{…}}` or `{"file":"./policy.json"}` using the browser policy fields below. The default allows reads and interactions on the entry origin. `evaluate` needs a separate grant. Put `networkAllowedOrigins` beside `rules`. Conflicts with `adapters.browserPolicy`.               |
+| `capture.video`                               | Omit to follow `outputs.video`. Set `true` to keep raw recording without requiring export. Set `false` to forbid recording, which conflicts with `outputs.video`. Recording requires FFmpeg.                                                                                                      |
+| `capture.screenshots`                         | Optional host policy with `requireRedaction` and `redaction` as detailed below. Active redaction needs a browser network guard. DOM redaction conflicts with all recording. Conflicts with `adapters.screenshotPolicy`.                                                                           |
+| `outputs.screenshots.required`                | Boolean, default `false`. Set `true` to require a registered screenshot linked to a successful step. Plan-specific requirements still apply.                                                                                                                                                      |
+| `outputs.screenshots.highlight` and `outline` | Optional styling for observed targets. A plain screenshot is the default. Styling alone requests no product.                                                                                                                                                                                      |
+| `outputs.video`                               | Optional export object. `{}` enables recording and automatic export. Supports `name`, `highlights` and `outline`.                                                                                                                                                                                 |
+| `outputs.narration`                           | Optional export object. Requires both `outputs.video` and `adapters.tts`. Supports `name`, `captions` and `maxHoldSeconds`. Use different export names.                                                                                                                                           |
+
+Choose at least one of `outputs.screenshots.required: true`, `outputs.video`
+or `capture.video: true`. The output settings below detail shared export
+names and style limits. Capture timing, current target references, readiness
+conditions and screenshot areas belong to individual calls. Registered PNGs
+retain original post-redaction pixels and hashes independently of previews.
+
+#### Adapters and tools
+
+`adapters.agent.provider` is required and accepts `codex` or `claude`.
+Override the binary with `adapters.agent.options.executable`. Other adapters
+are optional. A trusted module adapter supplies a config-relative `module`
+and a host-defined `options` object, defaulting to `{}` unless required.
+Module code executes on the host. Review it before granting access.
+
+| Field under `adapters`             | Capability                                                                                                                                                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `authentication`                   | A module exporting `createAuthentication`, or the `storage-state` provider below. Omit for a public page.                                                                                                                                        |
+| `tts`                              | `{"provider":"speechkit","options":{…}}` or a module exporting `createTts` with required `options`. See the SpeechKit settings below.                                                                                                            |
+| `instructionLoader`, `skillLoader` | Each module exports `createLoader` for one remote request at a time. Default readers enforce source limits and redirect policy.                                                                                                                  |
+| `browserPolicy`                    | A module exporting `createBrowserPolicy` that supplies browser permissions.                                                                                                                                                                      |
+| `screenshotPolicy`                 | A module exporting `createScreenshotPolicy` that supplies the screenshot privacy policy.                                                                                                                                                         |
+| `tools`                            | Array of trusted `createTools` modules or `{"provider":"commands","options":{…}}`. Choose exactly one of `options.inline` and `options.file` for a commands manifest. Relative tool paths in a file use its directory. No extensions by default. |
+
+For a prepared session, **replace the entire value of**
+`adapters.authentication` with the snippet below. `options.path` accepts a
+path string or an env reference to a path. Keep Playwright storage state in a
+separate private file. The top-level `storageState` field is exclusive to v1.
+
+```json
+{"provider": "storage-state", "options": {"path": {"env": "SCREENCASTER_STORAGE_STATE"}}}
+```
+
+Omitting `actions` selects the built-in tools `screencaster_help`,
+`screencaster_plan`, `screencaster_step`, `browser_snapshot`, `browser_tools`,
+`browser_action`, `screencaster_screenshot`, `screencaster_resolve`,
+`screencaster_edit_proposal` and `screencaster_state`. The baseline also includes
+`screencaster_reference` when reference access is available.
+
+`actions.allow` **replaces** this set with exact, unique registered names.
+Include plan and step tools and a capture tool for required screenshots.
+Registering an extension alone does not grant access. `browser_action` still
+checks native actions against the page policy. The runner owns session opening,
+finalization and output verification.
+
+#### Runtime and results
+
+| Field                        | Accepted values and defaults                                                                                                                                               |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime.directory`          | Parent for unique run directories, default `./runs`.                                                                                                                       |
+| `runtime.envFile`            | Explicit dotenv path, none by default. At most 64 KiB. Existing process values win, including empty values. V2 loads a per-run copy. Strings never expand shell variables. |
+| `runtime.executables.ffmpeg` | Executable name or path, default `ffmpeg`. Set this in v2 even if an older workflow used `FFMPEG_PATH`.                                                                    |
+| `agent.timeoutMs`            | Positive integer up to 86,400,000, default 1,800,000 (30 minutes).                                                                                                         |
+| `agent.maxToolCalls`         | Positive integer, default 100. Invalid and denied calls also consume the budget.                                                                                           |
+
+Read `result.status` together with `taskComplete`, `outputsComplete`,
+`verified`, `cleanup` and `artifacts`. Visual approval stays `pending` and
+publication stays `draft`. Process exit codes are `0` for `completed`,
+`1` for `failed`, `2` for `invalid`, `3` for `needsInput`, `4` for `limit`
+and `130` for `cancelled`. A failure before workspace creation may leave no
+report. The runner reserves 30 seconds for cleanup outside the agent budget.
+Preserve available evidence after failure. Never retry a mutation
+whose outcome is unknown.
+
+### V1 stdio and migration
+
+An MCP client can keep starting `screencaster --config launch.json` with
+this v1 file. It then calls `screencaster_open({})`, performs the scenario
+and calls `screencaster_finish`. Keep stdout reserved for JSON-RPC.
+
+```json
+{"version": 1, "directory": "./runs", "browser": {"url": "https://example.org/"}}
+```
+
+To move a workflow to v2, create a separate private file. Supply the task
+instruction, local agent and required product. `migrateLaunch(input, options)`
+performs an in-memory conversion. Pass an absolute `cwd` and the paths `sourceDirectory` and
+`targetDirectory`, plus any legacy `flags`, `ffmpegPath` and new `task`,
+`agent` and `requireScreenshots` choices. Use `config` only when `complete` is
+true. Otherwise inspect `issues` and complete the unversioned `draft` locally.
+It never imports an aggregate provider to infer permissions. When moving the
+file, check relative paths inside opaque module options and environment
+variables such as the path to a prepared storage state.
+
+| V1                                    | V2                                                                                              |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `directory`, `envFile`, `FFMPEG_PATH` | `runtime.directory`, `runtime.envFile`, `runtime.executables.ffmpeg`                            |
+| `browser.url`, `browser.video`        | `task.url`, `capture.video`. Keep the remaining environment fields in `browser`.                |
+| `policy`                              | `policy.browser.inline` or `policy.browser.file`                                                |
+| `screenshotPolicy`                    | `capture.screenshots`                                                                           |
+| `authentication`, `storageState`      | Choose one `adapters.authentication` source.                                                    |
+| `tts`, `providers`                    | `adapters.tts` and explicit per-capability modules. Review aggregate provider modules manually. |
+| `outputs`                             | Keep the same export settings. Choose `outputs.screenshots.required` explicitly.                |
+
+The rest of this reference uses v1 paths. Shared option tables describe the
+same underlying browser settings, output styles, credentials, policy rules and
+redaction limits at their v2 locations above. Open-time overrides apply to v1
+only.
+
+### V1 top-level fields and precedence
 
 All objects have a fixed set of keys unless stated otherwise. Unknown keys and
 `null` are rejected; omission means use the documented default. JSON has no
@@ -412,7 +663,7 @@ The package does not provide a universal username/password login flow.
 }
 ```
 
-The main sample uses this host-provided module contract. Remove `storageState`
+The v2 sample uses this same host contract inside `adapters`. Remove `storageState`
 when using it. The following option names are a convention for your adapter,
 not additional core fields:
 
@@ -694,7 +945,7 @@ Keep machine, visual, and publication review separate.
 
 ### Editor validation and diagnostics
 
-The shipped `run.config.schema.json` is generated from runtime Zod schemas.
+The shipped `run.config.schema.json` combines the input schemas for v1 and v2.
 Use the sample's `$schema` in a checkout, or point it to the schema beside an
 installed package. It describes built-in TTS options, bounds and mutually
 exclusive credential forms. Custom factory options remain defined by the host.
@@ -712,7 +963,7 @@ are never forwarded.
 ## Structure
 
 - `src/index.ts` — public library API, including `CaptureRun`.
-- `src/cli.ts` — the `screencaster` stdio MCP server command.
+- `src/cli.ts` — version routing for batch runs and the stdio MCP server.
 - `src/browser/` — browser sessions, policy, observations, and capture.
 - `src/instruction/` — instruction sources and plan validation.
 - `src/media/` — recording, timeline, export, audio, and preview capabilities.
@@ -725,8 +976,12 @@ are never forwarded.
 - `docs/` — architecture and code-quality review.
 - `build/` — generated JavaScript and TypeScript declarations.
 
-The package builds independently of the Diplodoc metapackage. It uses
-`@diplodoc/infra` for TypeScript and lint configuration.
+The package builds independently and as a submodule in the
+[Diplodoc workspace](https://github.com/diplodoc-platform/diplodoc).
+With dependencies installed at the workspace root, run package commands
+from the Screencaster checkout. Keep shared `@diplodoc/infra` workflows,
+Release Please versions and the workspace release train aligned. Updating
+the launch format alone does not determine the npm version.
 
 See [the architecture](docs/architecture.md) for module boundaries, browser-script
 builds, configuration, and skill discovery. The [review](docs/architecture-review.md)

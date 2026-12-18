@@ -4,8 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+
+import {testV2} from './test-v2.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const checkoutPaths = [root, await fs.realpath(root)].flatMap((directory) => {
@@ -88,7 +91,13 @@ try {
         path.join(directory, 'consumer.mjs'),
         `
         import assert from 'node:assert/strict';
-        import {readHarness} from '@diplodoc/screencaster';
+        import {readHarness,parseV2Config,runFromConfig,migrateLaunch} from '@diplodoc/screencaster';
+        assert.equal(typeof runFromConfig,'function');
+        assert.equal(typeof migrateLaunch,'function');
+        assert.equal(parseV2Config({
+            version:2,task:{url:'https://example.org/',instruction:{text:'Capture page'}},
+            adapters:{agent:{provider:'codex'}},outputs:{screenshots:{required:true}}
+        }).runtime.directory,'./runs');
         for (const entry of ${JSON.stringify(specifiers)}) await import(entry);
         for (const topic of ['overview', 'decompose', 'execute', 'configuration', 'media', 'illustrations']) assert((await readHarness(topic)).length > 0);
         console.log('Public exports and packaged agent instructions: OK');
@@ -105,7 +114,7 @@ try {
             .join('\n'),
     );
     exec(process.execPath, [
-        path.join(root, 'node_modules/typescript/bin/tsc'),
+        fileURLToPath(import.meta.resolve('typescript/bin/tsc')),
         '--noEmit',
         '--strict',
         '--skipLibCheck',
@@ -116,7 +125,7 @@ try {
         '--types',
         'node',
         '--typeRoots',
-        path.join(root, 'node_modules/@types'),
+        path.dirname(path.dirname(fileURLToPath(import.meta.resolve('@types/node/package.json')))),
         'consumer.ts',
     ]);
     const example = path.join(
@@ -128,7 +137,46 @@ try {
         syntheticFixtureApplied: true,
     });
     const cli = path.join(directory, 'node_modules/@diplodoc/screencaster/build/cli.js');
+    const driver = createRequire(cli).resolve('@playwright/mcp/package.json');
+    assert((await fs.stat(path.join(path.dirname(driver), 'cli.js'))).isFile());
+    const playwright = createRequire(driver).resolve('playwright/package.json');
+    assert((await fs.stat(path.join(path.dirname(playwright), 'cli.js'))).isFile());
     assert.match(exec(process.execPath, [cli, '--help']), /Usage: screencaster/);
+    const batch = path.join(directory, 'batch.json');
+    await fs.writeFile(
+        batch,
+        JSON.stringify({
+            version: 2,
+            task: {url: 'https://example.org/', instruction: {text: 'Capture page'}},
+            adapters: {agent: {provider: 'codex', options: {executable: './absent-agent'}}},
+            outputs: {screenshots: {required: true}},
+        }),
+        {mode: 0o600},
+    );
+    assert.throws(() => exec(process.execPath, [cli, '--config', batch], root), {status: 2});
+    const outputRoot = path.join(directory, 'runs');
+    const [run] = await fs.readdir(outputRoot);
+    const report = JSON.parse(await fs.readFile(path.join(outputRoot, run, 'result.json'), 'utf8'));
+    assert.equal(report.phase, 'environment');
+    assert.equal(report.status, 'invalid');
+    assert.equal(report.verified, false);
+    // Resolve the installed package from a nested workspace with hoisted dependencies.
+    const workspace = path.join(directory, 'packages', 'docs');
+    await fs.mkdir(workspace, {recursive: true});
+    await fs.writeFile(
+        path.join(workspace, 'package.json'),
+        JSON.stringify({private: true, type: 'module'}),
+    );
+    const resolved = exec(
+        process.execPath,
+        ['--input-type=module', '-e', 'console.log(import.meta.resolve("@diplodoc/screencaster"))'],
+        workspace,
+    ).trim();
+    assert.equal(
+        fileURLToPath(resolved),
+        await fs.realpath(path.join(path.dirname(cli), 'index.js')),
+    );
+    await testV2(cli, workspace);
     assert(files.has('run.config.example.json'));
     assert(!files.has('run.config.json'), 'Private launch config must not enter the package');
     const speechkitAdapter = await import(

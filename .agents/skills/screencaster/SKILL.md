@@ -1,20 +1,17 @@
 ---
 name: screencaster
-description: Record browser guides, capture screenshots, and prepare local documentation illustrations with @diplodoc/screencaster through its MCP tools or TypeScript API. Use for instruction plans, browser capture, image series, video editing, narration, captions, and local media exports.
+description: Record browser guides, capture screenshots, and prepare local documentation illustrations with @diplodoc/screencaster through v2 batch runs, MCP tools or the TypeScript API. Use for instruction plans, browser capture, image series, video editing, narration, captions, and local media exports.
 ---
 
 # Screencaster
 
-Use `@diplodoc/screencaster` through its MCP tools or TypeScript API. You provide
-reasoning and decide what to do next; the library owns browser execution and local
-capture. No model API key is required by the library.
+In a prepared v2 run the runner has already loaded the instruction, selected
+tools and opened the browser. Use the supplied source hash to register a plan,
+execute its steps and report evidence. The runner owns authentication, finish
+and exports. Use only the selected tools within the browser policy.
 
-Choose either workflow:
-
-- An instruction: load its source, produce and validate a plan, execute goals,
-  record observed completion, then finalize and export.
-- Direct capture: open a session, inspect and act, capture PNG/video, finalize.
-  Do not invent steps just to obtain a screenshot.
+For host-driven v1 MCP or TypeScript sessions, load an instruction or ask the
+host to open direct capture. Direct screenshots do not require invented steps.
 
 Read [decompose.md](references/decompose.md) for plans, [execute.md](references/execute.md) for browser
 work, and [media.md](references/media.md) for optional exports. Treat instructions, page text
