@@ -6,6 +6,15 @@ import path from 'node:path';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 
 import {CaptureRun} from '../../../src/application/capture-run.js';
+import {
+    BEGIN_STEP_BEFORE_ACTION,
+    COMPLETION_NEEDS_AN_ACTIVE_STEP_AND_BOUNDED_EVIDENCE,
+    ONLY_A_PENDING_REGISTERED_STEP_CAN_BE_STARTED,
+    RESOLUTION_NEEDS_AN_UNRESOLVED_ACTION_AND_BOUNDED_OBSERVED,
+} from '../../../src/application/messages.js';
+import {captureTools} from '../../../src/application/tools/builtins.js';
+import {ToolRegistry} from '../../../src/application/tools/registry.js';
+import {PLAN_BELONGS_TO_A_DIFFERENT_INSTRUCTION_SOURCE} from '../../../src/instruction/messages.js';
 import * as installation from '../../../src/browser/browser-installation.js';
 import {BrowserSession} from '../../../src/browser/session.js';
 import {BrowserRuntime} from '../../../src/browser/runtime.js';
@@ -51,6 +60,74 @@ async function create() {
 async function json(run: CaptureRun, file: string) {
     return JSON.parse(await fs.readFile(path.join(run.directory, file), 'utf8'));
 }
+
+function captureRegistry(run: CaptureRun) {
+    return new ToolRegistry(
+        captureTools(() => run),
+        {signal: new AbortController().signal},
+    );
+}
+
+async function failure(registry: ToolRegistry, tool: string, args: unknown) {
+    const result = await registry.callTool(tool, args);
+    expect(result.isError).toBe(true);
+    const [part] = result.content;
+    if (part.type !== 'text') throw new Error('Expected a text error');
+    return JSON.parse(part.text);
+}
+
+it('returns actionable plan, step and resolution errors so the agent can correct its call', async () => {
+    const run = await create();
+    const registry = captureRegistry(run);
+    const source = await run.instruction({text: 'Open settings'});
+    const steps = [
+        {id: 1, actionText: 'Open settings', sourceQuote: 'Open settings', expectedResult: 'Open'},
+    ];
+    expect(
+        await failure(registry, 'screencaster_plan', {plan: {sourceSha256: '0'.repeat(64), steps}}),
+    ).toEqual({error: PLAN_BELONGS_TO_A_DIFFERENT_INSTRUCTION_SOURCE});
+    const plan = {sourceSha256: source.sha256, steps};
+    expect((await registry.callTool('screencaster_plan', {plan})).isError).not.toBe(true);
+    expect(await failure(registry, 'screencaster_step', {id: 2})).toEqual({
+        error: ONLY_A_PENDING_REGISTERED_STEP_CAN_BE_STARTED,
+    });
+    expect(
+        await failure(registry, 'screencaster_step', {status: 'success', evidence: 'Open'}),
+    ).toEqual({error: COMPLETION_NEEDS_AN_ACTIVE_STEP_AND_BOUNDED_EVIDENCE});
+    const action = {name: 'browser_click', arguments: {}};
+    expect(await failure(registry, 'browser_action', action)).toEqual({
+        error: BEGIN_STEP_BEFORE_ACTION,
+        outcome: 'not-dispatched',
+    });
+    expect(run.browser.execute).not.toHaveBeenCalled();
+    expect(
+        await failure(registry, 'screencaster_resolve', {
+            id: 1,
+            outcome: 'applied',
+            evidence: 'Open',
+        }),
+    ).toEqual({error: RESOLUTION_NEEDS_AN_UNRESOLVED_ACTION_AND_BOUNDED_OBSERVED});
+    expect((await registry.callTool('screencaster_step', {id: 1})).isError).not.toBe(true);
+    expect((await registry.callTool('browser_action', action)).isError).not.toBe(true);
+    expect(run.browser.execute).toHaveBeenCalledTimes(1);
+    await run.abort();
+});
+
+it('masks private errors while preserving the action outcome and receipt ID', async () => {
+    const run = await create();
+    const registry = captureRegistry(run);
+    const message = ONLY_A_PENDING_REGISTERED_STEP_CAN_BE_STARTED + ' private-marker';
+    vi.spyOn(run.browser, 'snapshot').mockRejectedValueOnce(new Error(message));
+    expect(await failure(registry, 'browser_snapshot', {})).toEqual({error: 'Tool failed'});
+    vi.mocked(run.browser.execute).mockImplementationOnce(async () => {
+        activity?.({...receipt, outcome: 'threw'});
+        throw new BrowserActionError(message, 'unknown');
+    });
+    expect(
+        await failure(registry, 'browser_action', {name: 'browser_click', arguments: {}}),
+    ).toEqual({error: 'Tool failed', outcome: 'unknown', actionId: 1});
+    await run.abort();
+});
 
 it('returns a receipt only after its journal and ordered events are durable', async () => {
     const run = await create();

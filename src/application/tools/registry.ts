@@ -5,6 +5,8 @@ import {z} from 'zod';
 
 import {BrowserActionError} from '../../browser/outcome.js';
 import {HostAuthenticationChallengeError} from '../../browser/errors/host-auth-challenge-error.js';
+import * as instructionMessages from '../../instruction/messages.js';
+import * as captureMessages from '../messages.js';
 
 import {
     DUPLICATE_TOOL,
@@ -38,19 +40,28 @@ export function defineTool<S extends z.ZodType>(
     };
 }
 
+// Only exact, fixed diagnostics may cross the tool boundary. Never forward a
+// provider exception, a filesystem path or a message with appended details.
+const captureDiagnostics = new Set<string>([
+    ...Object.values(instructionMessages),
+    ...Object.values(captureMessages),
+]);
+
 function toolError(error: unknown): CallToolResult {
-    let result: Record<string, unknown> = {error: TOOL_FAILED};
+    const message = error instanceof Error ? error.message : '';
+    const result: Record<string, unknown> = {
+        error: captureDiagnostics.has(message) ? message : TOOL_FAILED,
+    };
     if (error instanceof HostAuthenticationChallengeError) {
-        result = {
-            error: error.message,
-            manualContinuation: {origin: error.origin, challenge: error.challenge},
-        };
+        result.error = message;
+        result.manualContinuation = {origin: error.origin, challenge: error.challenge};
     } else if (error instanceof BrowserActionError) {
-        result = {error: TOOL_FAILED, outcome: error.outcome, actionId: error.actionId};
+        result.outcome = error.outcome;
+        result.actionId = error.actionId;
     } else if (error instanceof z.ZodError) {
-        result = {error: INVALID_ARGUMENTS};
+        result.error = INVALID_ARGUMENTS;
     } else if (error instanceof ToolError) {
-        result = {error: error.message};
+        result.error = message;
     }
     return {isError: true, content: [{type: 'text', text: JSON.stringify(result)}]};
 }

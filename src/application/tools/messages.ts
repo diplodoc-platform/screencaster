@@ -9,6 +9,8 @@ export const DUPLICATE_TOOL = 'Duplicate tool name';
 export const TOOL_PROVIDER_INVALID = 'Invalid tool provider or command manifest';
 export const TOOL_PROVIDER_CLOSE_FAILED = 'Tool provider cleanup failed';
 export const COMMAND_FAILED = 'Command failed';
+export const COMMAND_OPTION_ARGUMENT =
+    'Command arguments cannot start with - before a configured -- separator';
 export const COMMAND_UNCONFIRMED =
     'Command outcome unconfirmed. Verify the operation before proceeding.';
 export const COMMAND_CLEANUP_FAILED = 'Owned command cleanup unconfirmed';

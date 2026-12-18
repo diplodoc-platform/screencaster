@@ -1,6 +1,8 @@
 import {spawn} from 'node:child_process';
 import path from 'node:path';
 
+import {trackProcessGroup} from '../../shared/process-group.js';
+
 import {
     CLAUDE_ENVIRONMENT_KEYS,
     ENVIRONMENT_KEYS,
@@ -68,8 +70,9 @@ export async function runProcess(
         let failure: AgentError | undefined;
         let escalate: NodeJS.Timeout | undefined;
         let deadline: NodeJS.Timeout | undefined;
+        const stopGroup = trackProcessGroup(child);
         const stop = (force: boolean) => {
-            if (!child.pid) return;
+            if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
             if (windows) {
                 // Stop the owned subtree, including a bridge that inherited its pipes.
                 const killer = spawn(
@@ -77,14 +80,10 @@ export async function runProcess(
                     ['/T', '/PID', String(child.pid), ...(force ? ['/F'] : [])],
                     {env, stdio: 'ignore', windowsHide: true},
                 );
-                killer.on('error', () => child.kill('SIGKILL'));
+                killer.on('error', () => stopGroup('SIGKILL'));
                 return;
             }
-            try {
-                process.kill(-child.pid, force ? 'SIGKILL' : 'SIGTERM');
-            } catch {
-                child.kill(force ? 'SIGKILL' : 'SIGTERM');
-            }
+            stopGroup(force ? 'SIGKILL' : 'SIGTERM');
         };
         const release = () => {
             clearTimeout(escalate);
@@ -126,13 +125,8 @@ export async function runProcess(
         });
         child.once('close', (code) => {
             release();
-            if (failure) {
-                // A stubborn descendant may have closed its inherited pipes before exiting.
-                if (!windows) stop(true);
-                reject(failure);
-            } else {
-                resolve(code === 0);
-            }
+            if (failure) reject(failure);
+            else resolve(code === 0);
         });
         child.stdin.end(input.input ?? '');
     }).catch((error) => {

@@ -24,6 +24,7 @@ import {toolAdapterSchema, toolMetadataSchema} from './contracts.js';
 import {loadCommands} from './commands.js';
 import {MAX_PROVIDER_TOOLS, MAX_TOOL_INPUT_BYTES, MAX_TOOL_RESULT_BYTES} from './config.js';
 import {
+    COMMAND_OPTION_ARGUMENT,
     DUPLICATE_TOOL,
     INVALID_ARGUMENTS,
     TOOL_FAILED,
@@ -124,7 +125,11 @@ function compileTool(spec: ExtensionTool, context: ProviderContext): ProviderToo
                 return sanitizeForModel(text);
             } catch (error) {
                 if (error instanceof BrowserActionError) throw error;
-                if (effect === 'mutation' && error instanceof ToolError) throw error;
+                if (
+                    error instanceof ToolError &&
+                    (effect === 'mutation' || error.message === COMMAND_OPTION_ARGUMENT)
+                )
+                    throw error;
                 throw new ToolError(TOOL_FAILED);
             }
         },

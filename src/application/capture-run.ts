@@ -45,6 +45,7 @@ import {
     AUTOMATIC_VIDEO_EXPORT_FAILED,
     AWAIT_THE_CURRENT_OPERATION_BEFORE_CHANGING_PLAN_STATE,
     A_REGISTERED_ARTIFACT_CHANGED,
+    BEGIN_STEP_BEFORE_ACTION,
     CANNOT_CAPTURE_A_SCREENSHOT_AFTER_FINISHING_THE_BROWSER,
     COMPLETION_NEEDS_AN_ACTIVE_STEP_AND_BOUNDED_EVIDENCE,
     EXPORT_ARTIFACTS_MUST_NOT_BE_SYMBOLIC_LINKS,
@@ -57,6 +58,8 @@ import {
     OPERATION_JOURNAL_UNCONFIRMED,
     REGISTER_A_PLAN_ONCE_AFTER_ITS_SOURCE_AND,
     RESOLUTION_NEEDS_AN_UNRESOLVED_ACTION_AND_BOUNDED_OBSERVED,
+    RESOLVE_BEFORE_INTERACTION,
+    RUN_ALREADY_FINALIZED,
     RUN_ARTIFACTS_MUST_STAY_INSIDE_THE_RUN_DIRECTORY,
     UNKNOWN_ACTION_RECEIPT_UNAVAILABLE,
 } from './messages.js';
@@ -283,7 +286,7 @@ export class CaptureRun {
     action(name: string, args: Record<string, unknown>, signal?: AbortSignal) {
         return this.exclusive(async () => {
             if (this.finished) {
-                throw new BrowserActionError('The run is already finalized', 'not-dispatched');
+                throw new BrowserActionError(RUN_ALREADY_FINALIZED, 'not-dispatched');
             }
             if (
                 this.manifest.unresolvedActions.length &&
@@ -295,16 +298,10 @@ export class CaptureRun {
                     'browser_take_screenshot',
                 ].includes(name)
             ) {
-                throw new BrowserActionError(
-                    'Resolve the previous unknown action before another interaction',
-                    'not-dispatched',
-                );
+                throw new BrowserActionError(RESOLVE_BEFORE_INTERACTION, 'not-dispatched');
             }
             if (this.plan && this.stepId === undefined) {
-                throw new BrowserActionError(
-                    'Begin a registered step before acting',
-                    'not-dispatched',
-                );
+                throw new BrowserActionError(BEGIN_STEP_BEFORE_ACTION, 'not-dispatched');
             }
             const before = this.recorder.journal.actions.length;
             try {

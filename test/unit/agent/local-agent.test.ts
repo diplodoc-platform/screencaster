@@ -6,6 +6,7 @@ import path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {prepareLocalAgent} from '../../../src/agent/local-agent.js';
+import {runProcess} from '../../../src/agent/local/process.js';
 import {AgentEvents} from '../../../src/agent/local/protocol.js';
 import {
     CLAUDE_ENVIRONMENT_KEYS,
@@ -61,6 +62,28 @@ else if(args[0]==='auth'||args[0]==='login'){
 }
 
 describe.skipIf(process.platform === 'win32')('local CLI processes', () => {
+    it.each([0, 1])('stops background descendants after exit code %i', async (code) => {
+        const script = `
+            const {spawn} = require('node:child_process');
+            const worker = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], {stdio: 'ignore'});
+            worker.unref();
+            console.log(worker.pid);
+            process.exitCode = ${code};
+        `;
+        const signal = AbortSignal.timeout(3000);
+        const chunks: Buffer[] = [];
+        const success = await runProcess(
+            {provider: 'codex', executable: process.execPath, cwd: directory, signal},
+            {args: ['-e', script], signal, limit: 1024, receive: (chunk) => chunks.push(chunk)},
+        );
+        expect(success).toBe(code === 0);
+        const pid = Number(Buffer.concat(chunks).toString('utf8'));
+        expect(pid).toBeGreaterThan(0);
+        await vi.waitFor(() => {
+            expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({code: 'ESRCH'}));
+        });
+    });
+
     it.each(['codex', 'claude'] as const)(
         'uses isolated MCP settings, a private stdin prompt and structured %s events',
         async (provider) => {

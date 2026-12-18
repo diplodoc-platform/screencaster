@@ -48,6 +48,9 @@ configuration.
 - `exec` accepts `executable`, optional `args`, `stdin` and `env`. Bind
   argument values with `{"arg":"field"}` and environment entries with
   `{"env":"NAME"}`. Relative executable paths use the manifest directory.
+  A bound argument starting with `-` is rejected unless a literal `"--"`
+  precedes it in `args`. Use that separator only if the executable supports
+  it. Otherwise pass such values through `stdin`.
 - `http` requires `method` (`GET`, `HEAD` or `POST`), `url` and
   `allowedOrigins`. Optional `headers`, `query` and `body` describe inputs.
   A read-only POST needs a matching `postReadUrl` grant.

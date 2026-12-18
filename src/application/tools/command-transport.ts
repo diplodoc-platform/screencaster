@@ -2,10 +2,12 @@ import {spawn} from 'node:child_process';
 import path from 'node:path';
 import {z} from 'zod';
 
+import {trackProcessGroup} from '../../shared/process-group.js';
 import {ENVIRONMENT_VARIABLE_PATTERN} from '../patterns.js';
 
 import {MAX_COMMAND_BINDINGS, MAX_TOOL_RESULT_BYTES} from './config.js';
-import {COMMAND_FAILED} from './messages.js';
+import {COMMAND_FAILED, COMMAND_OPTION_ARGUMENT} from './messages.js';
+import {ToolError} from './registry.js';
 import {
     COMMAND_HEADER_PATTERN,
     EXECUTABLE_PATH_PATTERN,
@@ -49,11 +51,8 @@ export const httpSchema = z
 
 type Binding = z.output<typeof value>;
 type Args = Record<string, unknown>;
-export type Transport = (
-    args: Args,
-    signal: AbortSignal,
-    owner?: string,
-) => Promise<Record<string, unknown>>;
+export type Transport = (signal: AbortSignal, owner?: string) => Promise<Record<string, unknown>>;
+type BindTransport = (args: Args) => Transport;
 type Environment = {
     directory: string;
     env: NodeJS.ProcessEnv;
@@ -95,7 +94,10 @@ function readBounded(stream: AsyncIterable<Uint8Array>, abort?: () => void) {
     })();
 }
 
-export function prepareHttp(http: z.output<typeof httpSchema>, context: Environment): Transport {
+export function prepareHttp(
+    http: z.output<typeof httpSchema>,
+    context: Environment,
+): BindTransport {
     const target = new URL(http.url);
     if (
         !['http:', 'https:'].includes(target.protocol) ||
@@ -122,7 +124,7 @@ export function prepareHttp(http: z.output<typeof httpSchema>, context: Environm
         ([key, v]) => [key, bind(v, context)] as const,
     );
     if (http.body) headers.set('content-type', 'application/json');
-    return async (args, signal) => {
+    return (args) => async (signal) => {
         const url = new URL(target);
         for (const [key, get] of query) url.searchParams.set(key, get(args));
         const response = await fetch(url, {
@@ -143,41 +145,44 @@ export function prepareHttp(http: z.output<typeof httpSchema>, context: Environm
     };
 }
 
-export function prepareExec(exec: z.output<typeof execSchema>, context: Environment): Transport {
+export function prepareExec(
+    exec: z.output<typeof execSchema>,
+    context: Environment,
+): BindTransport {
     const executable = EXECUTABLE_PATH_PATTERN.test(exec.executable)
         ? path.resolve(context.directory, exec.executable)
         : exec.executable;
-    const argv = exec.args.map((v) => bind(v, context));
+    const separator = exec.args.indexOf('--');
+    const bindings = exec.args.map((v, index) => {
+        const get = bind(v, context);
+        if (typeof v === 'string' || (separator !== -1 && index > separator)) return get;
+        return (args: Args) => {
+            const text = get(args);
+            if (text.startsWith('-')) throw new ToolError(COMMAND_OPTION_ARGUMENT);
+            return text;
+        };
+    });
     const input = exec.stdin === undefined ? undefined : bind(exec.stdin, context);
     const env = Object.fromEntries(
         Object.entries(exec.env ?? {}).map(([key, val]) => [key, resolveSecret(val.env, context)]),
     );
-    return async (args, signal, owner) => {
+    async function run(
+        argv: string[],
+        stdin: string | undefined,
+        signal: AbortSignal,
+        owner?: string,
+    ) {
         signal.throwIfAborted();
-        const stdin = input?.(args);
-        const child = spawn(
-            executable,
-            argv.map((get) => get(args)),
-            {
-                cwd: context.directory,
-                shell: false,
-                windowsHide: true,
-                detached: process.platform !== 'win32',
-                env: owner ? {...env, SCREENCASTER_OPERATION_ID: owner} : env,
-                stdio: ['pipe', 'pipe', 'ignore'],
-            },
-        );
-        const stop = () => {
-            if (process.platform !== 'win32' && child.pid) {
-                try {
-                    process.kill(-child.pid, 'SIGKILL');
-                    return;
-                } catch {
-                    /* The group may have already exited. */
-                }
-            }
-            child.kill('SIGKILL');
-        };
+        const child = spawn(executable, argv, {
+            cwd: context.directory,
+            shell: false,
+            windowsHide: true,
+            detached: process.platform !== 'win32',
+            env: owner ? {...env, SCREENCASTER_OPERATION_ID: owner} : env,
+            stdio: ['pipe', 'pipe', 'ignore'],
+        });
+        const stopGroup = trackProcessGroup(child);
+        const stop = () => stopGroup('SIGKILL');
         signal.addEventListener('abort', stop, {once: true});
         const completion = new Promise<void>((resolve, reject) => {
             child.on('error', () => reject(new Error(COMMAND_FAILED)));
@@ -198,5 +203,10 @@ export function prepareExec(exec: z.output<typeof execSchema>, context: Environm
         } finally {
             signal.removeEventListener('abort', stop);
         }
+    }
+    return (args) => {
+        const argv = bindings.map((get) => get(args));
+        const stdin = input?.(args);
+        return (signal, owner) => run(argv, stdin, signal, owner);
     };
 }

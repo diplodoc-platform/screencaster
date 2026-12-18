@@ -89,6 +89,60 @@ it('applies the same bounded argv contract to inline, JSON and YAML providers wi
     }
 });
 
+it('allows option-like arguments only after a literal end-of-options marker', async () => {
+    const script = 'console.log(JSON.stringify({text:process.argv[2]}))';
+    const exec = {executable: process.execPath, args: ['-e', script, 'fixed', {arg: 'word'}]};
+    const provider = await collectExtensions(
+        [
+            adapter({...command, exec}),
+            adapter({...command, name: 'literal_value'}),
+            adapter({
+                ...command,
+                name: 'via_stdin',
+                exec: {
+                    executable: process.execPath,
+                    args: [
+                        '-e',
+                        "console.log(JSON.stringify({text:require('node:fs').readFileSync(0,'utf8')}))",
+                    ],
+                    stdin: {arg: 'word'},
+                },
+            }),
+        ],
+        context,
+    );
+    const registry = new ToolRegistry(provider.tools, context);
+    for (const word of ['--option', '--', '-x', '-']) {
+        const result = await registry.callTool(command.name, {word});
+        expect(result.isError).toBe(true);
+        expect(result.content[0]).toMatchObject({text: expect.stringContaining('start with -')});
+    }
+    const valid = await registry.callTool(command.name, {word: 'non-flag'});
+    expect(valid.content[0]).toMatchObject({text: '{"text":"non-flag"}'});
+    for (const name of ['literal_value', 'via_stdin']) {
+        const literal = await registry.callTool(name, {word: '--option'});
+        expect(literal.content[0]).toMatchObject({text: '{"text":"--option"}'});
+    }
+    await provider.close();
+});
+
+it('rejects a flag before recording a mutation even when a separator follows it', async () => {
+    const exec = {executable: process.execPath, args: ['-e', 'console.log("{}")']};
+    const tool = adapter({
+        ...command,
+        effect: 'mutation',
+        exec: {...exec, args: [...exec.args, 'fixed', {arg: 'word'}, '--']},
+        check: exec,
+        cleanup: exec,
+    });
+    const provider = await collectExtensions([tool], {...context, allowMutations: true});
+    const registry = new ToolRegistry(provider.tools, context);
+    const result = await registry.callTool(command.name, {word: '--option'});
+    expect(result.isError).toBe(true);
+    expect(await fs.readdir(root)).toEqual([]);
+    await provider.close();
+});
+
 it('rejects duplicate names and ambiguous or invalid command declarations at registration', async () => {
     for (const sources of [
         [adapter(command), adapter(command)],
@@ -162,9 +216,9 @@ it('requires a fixed allowed origin and prevents redirects and credential echoes
     ).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
     const {tools} = await collectExtensions([adapter(tool)], context);
-    const result = await new ToolRegistry(tools, context).callTool(tool.name, {word: '&foo'});
+    const result = await new ToolRegistry(tools, context).callTool(tool.name, {word: '--&foo'});
     expect(fetch).toHaveBeenCalledWith(
-        new URL('https://example.test/state?q=%26foo'),
+        new URL('https://example.test/state?q=--%26foo'),
         expect.objectContaining({redirect: 'error'}),
     );
     expect(result.isError).toBe(true);
@@ -265,14 +319,14 @@ it('verifies ownership before cleanup, and does not replay an uncertain cleanup 
     await expect(session.close()).rejects.toThrow('unconfirmed');
     expect(cleanup).not.toHaveBeenCalled();
     session.register('owned', {
-        check: async (_a, _s, owner) => ({owner, state: 'owned'}),
+        check: async (_s, owner) => ({owner, state: 'owned'}),
         cleanup,
         timeoutMs: 200,
     });
     await expect(session.close()).rejects.toThrow('unconfirmed');
     const recovered = new CommandSession(root, manifest);
     recovered.register('owned', {
-        check: async (_a, _s, owner) => ({owner, state: 'absent'}),
+        check: async (_s, owner) => ({owner, state: 'absent'}),
         cleanup,
         timeoutMs: 200,
     });

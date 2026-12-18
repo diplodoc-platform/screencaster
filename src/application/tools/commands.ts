@@ -88,7 +88,7 @@ export async function loadCommands(
             secrets,
             properties: new Set(Object.keys(inputSchema.properties ?? {})),
         };
-        const transport =
+        const bindTransport =
             'http' in spec
                 ? prepareHttp(spec.http, environment)
                 : prepareExec(spec.exec, environment);
@@ -96,15 +96,17 @@ export async function loadCommands(
             if (!context.allowMutations) throw new Error(COMMAND_FAILED);
             const lifecycle = {...environment, properties: new Set<string>()};
             session.register(name, {
-                check: prepareExec(spec.check, lifecycle),
-                cleanup: prepareExec(spec.cleanup, lifecycle),
+                check: prepareExec(spec.check, lifecycle)({}),
+                cleanup: prepareExec(spec.cleanup, lifecycle)({}),
                 timeoutMs: spec.timeoutMs,
             });
         }
         const invoke = async (args: Record<string, unknown>, signal: AbortSignal) => {
+            // Resolve argv before writing a pending receipt for a mutation.
+            const transport = bindTransport(args);
             const execute = async (owner?: string) => {
                 const active = AbortSignal.any([signal, AbortSignal.timeout(spec.timeoutMs)]);
-                const payload = await transport(args, active, owner);
+                const payload = await transport(active, owner);
                 if (owner && payload.owner !== owner) throw new ToolError(COMMAND_UNCONFIRMED);
                 const entries = spec.resultFields.map((field) => {
                     if (!Object.hasOwn(payload, field)) throw new Error(COMMAND_FAILED);

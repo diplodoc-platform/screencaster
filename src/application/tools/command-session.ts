@@ -110,7 +110,7 @@ export class CommandSession {
                 if (!handler) throw new ToolError(COMMAND_CLEANUP_FAILED);
                 const signal = AbortSignal.timeout(handler.timeoutMs);
                 const inspect = async () => {
-                    const response = await handler.check({}, signal, entry.owner);
+                    const response = await handler.check(signal, entry.owner);
                     if (response.owner !== entry.owner) throw new ToolError(COMMAND_CLEANUP_FAILED);
                     return response.state;
                 };
@@ -118,7 +118,7 @@ export class CommandSession {
                 if (state === 'owned' && entry.state !== 'cleaning') {
                     entry.state = 'cleaning';
                     this.flush();
-                    await handler.cleanup({}, signal, entry.owner);
+                    await handler.cleanup(signal, entry.owner);
                     if ((await inspect()) !== 'absent') throw new ToolError(COMMAND_CLEANUP_FAILED);
                 } else if (state !== 'absent' || entry.state === 'pending') {
                     throw new ToolError(COMMAND_CLEANUP_FAILED);
