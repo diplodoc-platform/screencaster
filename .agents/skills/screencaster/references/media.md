@@ -1,6 +1,7 @@
 # Optional media
 
-The raw recording is retained. Export into a new name, never overwrite an original
+In a prepared v2 run, leave finish and exports to the runner. For host-driven
+v1 sessions use the manual tools below. The raw recording is retained. Export into a new name, never overwrite an original
 or earlier export. Use the run manifest instead of guessing the newest video file.
 
 With host `outputs.video` configured, `screencaster_finish` produces and registers
@@ -15,7 +16,7 @@ and registers a narrated export with inherited highlights. Use spoken, factual
 sentences of at most 1000 characters per step. Steps without interactions and
 failed/skipped steps are omitted. Missing anchors or speech that cannot fit cause
 an explicit failure with silent video/cache retained. The host configures TTS
-through `tts.module` and `tts.options`; the bundled SpeechKit factory supports
+through `adapters.tts` in v2 or `tts` in v1; the bundled SpeechKit factory supports
 API keys, IAM tokens and service-account keys from env or private files.
 See [configuration.md](configuration.md). Inspect both sound and video before
 claiming a completed narrated guide; no separate narration call is needed when

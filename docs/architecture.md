@@ -7,7 +7,16 @@ application orchestration, browser execution, and media processing.
 
 ```mermaid
 flowchart TD
-    cli[CLI] --> server[MCP server]
+    cli[CLI] -->|v1| server[Stdio MCP server]
+    cli -->|v2| run[runFromConfig composition]
+    run --> runner[Autonomous runner]
+    run --> bridge[Private MCP bridge]
+    bridge --> tools[Tool dispatcher]
+    runner --> tools
+    runner --> agent[Harness and local agent]
+    runner --> application
+    server --> tools
+    tools --> application
     server --> application[Capture run]
     server --> media[Media]
     application --> browser[Browser]
@@ -18,7 +27,7 @@ flowchart TD
     transport --> shared
     media --> shared
     instruction --> shared
-    server --> agent[Agent guide]
+    server --> agent
 ```
 
 The diagram describes runtime dependencies. Capability modules may import shared
@@ -28,7 +37,8 @@ source filenames, local import resolution, and runtime import cycles.
 
 ## Public API and layout
 
-`src/index.ts` composes the library API. `src/cli.ts` starts the MCP server.
+`src/index.ts` composes the library API. `src/cli.ts` selects the launch path
+from the version in the [private configuration](configuration.md).
 `package.json` maps public subpaths to their implementations. Legacy camel-case
 and class-name import aliases remain available, alongside canonical kebab-case
 aliases. Internal directories are not opened with wildcard exports.
@@ -37,7 +47,28 @@ Tests live in `test/unit/`, `test/browser/`, and `test/architecture/`. The produ
 compiler includes `src/`; the test compiler checks both trees with a common root.
 SonarCloud also points to `test/`. Installed-package validation builds a tarball,
 installs it outside the checkout, and checks exports, declarations, CLI startup,
-and packaged agent instructions.
+and packaged agent instructions. It also runs the v2 CLI with test doubles for
+the browser and local agents from different working directories.
+
+## Launch and transport ownership
+
+The v1 server accepts calls from an existing MCP client. The v2 CLI and
+`runFromConfig()` share the runner in `src/application/v2/`. It resolves
+paths beside the selected file, applies policy, checks tools and providers,
+loads the task and harness, and opens a capture run. The composition layer
+supplies the connection to the local agent. Application code does not import
+the server at runtime.
+
+The private agent bridge exposes only the selected Screencaster handlers.
+An agent starts a stdio relay connected to a per-run local socket or named
+pipe. Reconnecting retains the same dispatcher and tool budget. Separately,
+`BrowserRuntime` manages the `@playwright/mcp` process for capture in both
+versions. The agent never receives that driver's connection.
+
+The runner drains the agent connection before finalization. A successful
+agent exit still requires a completed plan, registered products and verified
+file hashes. The runner releases owned resources and writes `result.json`
+with separate execution, verification, cleanup and review states.
 
 ## Execution realms
 
@@ -67,8 +98,9 @@ has its own files so the bundles can include it without Node dependencies.
 
 Important settings include MCP timeouts, interaction sampling intervals, geometry
 precision, private file modes, frame and activity limits, audio sample rates,
-FFmpeg timeout and encoders, and preview limits. `FFMPEG_PATH` selects an executable;
-provider and browser policies remain explicit caller options. Protocol names and
+FFmpeg timeout and encoders, and preview limits. V2 selects FFmpeg through
+`runtime.executables.ffmpeg`. V1 retains `FFMPEG_PATH`. Provider and browser
+policies remain explicit caller options. Protocol names and
 schema discriminants define the supported contracts.
 
 ## Runtime state and action ownership

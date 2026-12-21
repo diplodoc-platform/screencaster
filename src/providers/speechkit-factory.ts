@@ -13,7 +13,7 @@ import {serviceAccountToken} from './speechkit-iam.js';
 import {SPEECHKIT_OPTIONS_INVALID} from './messages.js';
 
 // Resolve trusted credentials during launch, before opening or mutating the target.
-export const createTts: HostTtsFactory = async (input, {baseDirectory}) => {
+export const createTts: HostTtsFactory = async (input, {baseDirectory, env}) => {
     const parsed = speechkitOptionsSchema.safeParse(input);
     if (!parsed.success) {
         throw new Error(speechkitOptionsError(input));
@@ -27,15 +27,16 @@ export const createTts: HostTtsFactory = async (input, {baseDirectory}) => {
         let account: {keyId: string; serviceAccountId: string; privateKey: string};
         if (serviceAccount) {
             account = {
-                keyId: await resolveSecret(serviceAccount.keyId, baseDirectory),
+                keyId: await resolveSecret(serviceAccount.keyId, baseDirectory, env),
                 serviceAccountId: await resolveSecret(
                     serviceAccount.serviceAccountId,
                     baseDirectory,
+                    env,
                 ),
-                privateKey: await resolveSecret(serviceAccount.privateKey, baseDirectory),
+                privateKey: await resolveSecret(serviceAccount.privateKey, baseDirectory, env),
             };
         } else {
-            const key = await readServiceAccountKey(serviceAccountKey, baseDirectory);
+            const key = await readServiceAccountKey(serviceAccountKey, baseDirectory, env);
             account = {
                 keyId: key.id,
                 serviceAccountId: key.service_account_id,
@@ -48,13 +49,13 @@ export const createTts: HostTtsFactory = async (input, {baseDirectory}) => {
     if ('apiKey' in options) {
         return new SpeechKitProvider({
             ...settings,
-            apiKey: await resolveSecret(options.apiKey, baseDirectory),
+            apiKey: await resolveSecret(options.apiKey, baseDirectory, env),
         });
     }
     if ('iamToken' in options) {
         return new SpeechKitProvider({
             ...settings,
-            iamToken: await resolveSecret(options.iamToken, baseDirectory),
+            iamToken: await resolveSecret(options.iamToken, baseDirectory, env),
             folderId: options.folderId,
         });
     }

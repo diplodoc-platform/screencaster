@@ -24,9 +24,10 @@ export async function captureBrowserClock(
     const result = (await client.callTool('browser_run_code', {
         code: driverScript('capture-media-clock', {final: final, markerId: randomUUID()}),
     })) as McpResult;
+    if (!result || result.isError) throw new Error(MEDIA_CLOCK_UNAVAILABLE);
     const payload = MCP_RESULT_LINE_PATTERN.exec(extractText(result))?.[1];
     const encoded: unknown = JSON.parse(payload ?? 'null');
-    if (encoded === null && !result?.isError) {
+    if (encoded === null) {
         return undefined;
     }
     const value: unknown = typeof encoded === 'string' ? JSON.parse(encoded) : undefined;
@@ -36,10 +37,15 @@ export async function captureBrowserClock(
         !('recording' in value) ||
         typeof value.recording !== 'string' ||
         path.dirname(value.recording) !== videoDir ||
+        path.extname(value.recording) !== '.webm' ||
         !('startMs' in value) ||
         typeof value.startMs !== 'number' ||
         !('endMs' in value) ||
-        typeof value.endMs !== 'number'
+        typeof value.endMs !== 'number' ||
+        !Number.isSafeInteger(value.startMs) ||
+        !Number.isSafeInteger(value.endMs) ||
+        value.startMs < 0 ||
+        value.endMs <= value.startMs
     ) {
         throw new Error(MEDIA_CLOCK_UNAVAILABLE);
     }

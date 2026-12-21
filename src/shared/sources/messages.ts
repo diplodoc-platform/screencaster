@@ -1,0 +1,9 @@
+export const SOURCE_FAILED = 'Source could not be loaded';
+export const SOURCE_TIMEOUT = 'Source loading timed out';
+export const SOURCE_CANCELLED = 'Source loading cancelled';
+export const SOURCE_FORBIDDEN = 'Source access denied by policy';
+export const SOURCE_LIMIT = 'Source exceeds size or redirect limit';
+export const SOURCE_INVALID = 'Expected a nonempty UTF-8 source';
+export const SOURCE_FORMAT = 'Source format does not match the requested document';
+export const SOURCE_HASH = 'Source SHA-256 does not match the configured digest';
+export const SOURCE_PERSIST = 'Could not save private source snapshot';

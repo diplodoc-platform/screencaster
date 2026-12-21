@@ -4,6 +4,10 @@ export const REGISTER_A_PLAN_ONCE_AFTER_ITS_SOURCE_AND =
     'Register a plan once, after its source and before recorded actions';
 export const ONLY_A_PENDING_REGISTERED_STEP_CAN_BE_STARTED =
     'Only a pending registered step can be started';
+export const RUN_ALREADY_FINALIZED = 'The run is already finalized';
+export const RESOLVE_BEFORE_INTERACTION =
+    'Resolve the previous unknown action before another interaction';
+export const BEGIN_STEP_BEFORE_ACTION = 'Begin a registered step before acting';
 export const COMPLETION_NEEDS_AN_ACTIVE_STEP_AND_BOUNDED_EVIDENCE =
     'Completion needs an active step and bounded evidence';
 export const RESOLUTION_NEEDS_AN_UNRESOLVED_ACTION_AND_BOUNDED_OBSERVED =

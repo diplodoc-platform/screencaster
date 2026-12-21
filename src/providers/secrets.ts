@@ -25,13 +25,14 @@ export const secretSourceSchema = z.union([
 export async function resolveSecret(
     source: z.infer<typeof secretSourceSchema>,
     baseDirectory: string,
+    env: NodeJS.ProcessEnv = process.env,
 ): Promise<string> {
     try {
         let value: string | undefined;
         if (typeof source === 'string') {
             value = source;
         } else if ('env' in source) {
-            value = process.env[source.env];
+            value = env[source.env];
         } else {
             const file = path.resolve(baseDirectory, source.file);
             const info = await fs.lstat(file);

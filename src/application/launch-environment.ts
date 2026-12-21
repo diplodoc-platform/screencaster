@@ -10,7 +10,11 @@ import {ENVIRONMENT_VARIABLE_PATTERN} from './patterns.js';
 import {INVALID_LAUNCH_ENV_FILE} from './cli-messages.js';
 
 // Explicit host configuration only. Values stay in the server process, not its results.
-export async function loadLaunchEnvironment(file: string | undefined, baseDirectory: string) {
+export async function loadLaunchEnvironment(
+    file: string | undefined,
+    baseDirectory: string,
+    environment: NodeJS.ProcessEnv = process.env,
+) {
     if (file === undefined) return;
     let handle: fs.FileHandle | undefined;
     try {
@@ -49,7 +53,7 @@ export async function loadLaunchEnvironment(file: string | undefined, baseDirect
         // Existing values, including empty strings, have precedence over the file.
         for (const [name, value] of values) {
             registerSecret(value);
-            if (process.env[name] === undefined) process.env[name] = value;
+            environment[name] ??= value;
         }
     } catch {
         throw new Error(INVALID_LAUNCH_ENV_FILE);
