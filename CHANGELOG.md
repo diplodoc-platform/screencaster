@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0](https://github.com/diplodoc-platform/screencaster/compare/v0.2.2...v0.3.0) (2026-12-21)
+
+
+### Features
+
+* support single-file v2 runs with local Codex and Claude Code ([#39](https://github.com/diplodoc-platform/screencaster/issues/39)) ([6989468](https://github.com/diplodoc-platform/screencaster/commit/69894685ab75d0d053984335b49184481ef59835))
+
+
+### Bug Fixes
+
+* **deps:** resolve npm audit findings in runtime and development dependencies ([#40](https://github.com/diplodoc-platform/screencaster/issues/40)) ([de40e51](https://github.com/diplodoc-platform/screencaster/commit/de40e51f1d6547ed0b6d0adcce436ac87f683c63))
+* resolve TypeScript in workspace watch mode ([4588942](https://github.com/diplodoc-platform/screencaster/commit/4588942fd18c165e844299e8770e20aaf71b374c))
+
 ## [0.2.2](https://github.com/diplodoc-platform/screencaster/compare/v0.2.1...v0.2.2) (2026-12-02)
 
 
